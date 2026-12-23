@@ -257,6 +257,7 @@ class EntityControlCard extends HTMLElement {
         .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.75s) ease, opacity var(--entity-control-card-transition, 0.75s) ease; pointer-events: none; }
         .fill.off { opacity: 0; }
         .dragging .fill { transition: none; }
+        .dragging.stepped .fill { transition: width 0.25s ease; }
         .content { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-width: 0; pointer-events: none; }
         .icon { flex: none; --mdc-icon-size: 32px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color, currentColor); transition: color var(--entity-control-card-transition, 0.75s) ease; }
         .icon.spin ha-state-icon, .icon.spin ha-icon { animation: ec-spin var(--ec-spin, 0.667s) linear infinite; }
@@ -459,6 +460,8 @@ class EntityControlCard extends HTMLElement {
           /* capture can fail for synthetic pointers */
         }
         this._tile.classList.add("dragging");
+        /* A stepped slider (a fan) glides between steps instead of jumping. */
+        this._tile.classList.toggle("stepped", ecStep(this._mode.domain, this._stateObj()) > 1);
       }
     }
     if (g.dragging) {
