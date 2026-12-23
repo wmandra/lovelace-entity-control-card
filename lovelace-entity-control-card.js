@@ -89,6 +89,21 @@ function ecEntityColor(stateObj) {
   return null;
 }
 
+/* Colors come from the theme's state color variables, most specific first (the order
+ * Home Assistant documents): state-{domain}-{device_class}-{state}-color,
+ * state-{domain}-{state}-color, state-{domain}-(active|inactive)-color,
+ * state-(active|inactive)-color. A theme change applies here with no card config. */
+function ecStateColor(domain, stateObj, active, fallback) {
+  const kind = active ? "active" : "inactive";
+  const state = String(stateObj.state).replace(/[^a-zA-Z0-9_-]/g, "_");
+  const dc = stateObj.attributes && stateObj.attributes.device_class;
+  let chain = `var(--state-${kind}-color, ${fallback})`;
+  chain = `var(--state-${domain}-${kind}-color, ${chain})`;
+  chain = `var(--state-${domain}-${state}-color, ${chain})`;
+  if (dc) chain = `var(--state-${domain}-${dc}-${state}-color, ${chain})`;
+  return chain;
+}
+
 const EC_ICONS = {
   light: "mdi:lightbulb",
   fan: "mdi:fan",
@@ -245,9 +260,11 @@ class EntityControlCard extends HTMLElement {
       this._fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
     }
-    const color = cfg.color || ecEntityColor(stateObj) || (m.domain === "light" ? "var(--state-light-active-color, #ffc107)" : "var(--state-active-color, var(--primary-color))");
+    const own = cfg.color || ecEntityColor(stateObj);
+    const color = own || ecStateColor(m.domain, stateObj, true, "var(--primary-color)");
+    const iconColor = on ? color : ecStateColor(m.domain, stateObj, false, "currentColor");
     this._card.style.setProperty("--fill-color", color);
-    this._card.style.setProperty("--icon-color", on ? color : "currentColor");
+    this._card.style.setProperty("--icon-color", iconColor);
 
     this._nameEl.textContent = cfg.name !== undefined ? cfg.name : (stateObj.attributes && stateObj.attributes.friendly_name) || cfg.entity;
     this._stateEl.textContent = this._stateText(stateObj, value, on);

@@ -85,6 +85,23 @@ def run():
         make("light.nope")
         check("missing entity says so", "not found" in js(f"{sr}.textContent"))
 
+        # 2b. Colors follow the theme's state color variables
+        js("document.documentElement.style.cssText = '--state-fan-active-color: rgb(0, 128, 0); --state-light-active-color: rgb(1, 2, 3); --state-active-color: rgb(9, 9, 9); --state-cover-open-color: rgb(7, 7, 7); --state-switch-inactive-color: rgb(5, 5, 5)'")
+        def fill_bg():
+            return js(f"getComputedStyle({sr}.querySelector('ha-card')).getPropertyValue('--fill-color') && (() => {{ const f = document.createElement('div'); f.style.background = {sr}.querySelector('ha-card').style.getPropertyValue('--fill-color'); document.body.appendChild(f); const c = getComputedStyle(f).backgroundColor; f.remove(); return c; }})()")
+        make("fan.one", control_type="slider")
+        check("fan fill uses --state-fan-active-color", fill_bg() == "rgb(0, 128, 0)", fill_bg())
+        make("light.dim")
+        check("light fill uses --state-light-active-color", fill_bg() == "rgb(1, 2, 3)", fill_bg())
+        make("cover.pos")
+        check("cover uses the state-specific color first", fill_bg() == "rgb(7, 7, 7)", fill_bg())
+        make("light.dim", color="rgb(10, 20, 30)")
+        check("the color option still wins", fill_bg() == "rgb(10, 20, 30)", fill_bg())
+        make("switch.one")
+        icon = js(f"(() => {{ const f = document.createElement('div'); f.style.color = {sr}.querySelector('ha-card').style.getPropertyValue('--icon-color'); document.body.appendChild(f); const c = getComputedStyle(f).color; f.remove(); return c; }})()")
+        check("an off switch icon uses --state-switch-inactive-color", icon == "rgb(5, 5, 5)", icon)
+        js("document.documentElement.style.cssText = ''")
+
         # 3. Tap
         make("switch.one")
         tap(".tile")

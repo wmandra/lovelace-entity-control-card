@@ -41,7 +41,7 @@ hold_action:
 | `animate` | `true` | Fan only. Spin the icon while on. |
 | `end_buttons` | `auto` | Cover only. `false` hides the end strip. |
 | `height` | `100px` | A number (pixels) or any CSS length. |
-| `color` | light color or theme | Fill and icon color when on, any CSS color. |
+| `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
 | `hold_action` | `none` | `none`, `more-info` (the stock dialog), or any action. For a Browser Mod popup use `fire-dom-event`. Hold takes half a second and is not also a tap. |
 
