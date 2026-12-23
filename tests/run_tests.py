@@ -63,11 +63,12 @@ def run():
         # 1. Auto behavior by domain
         check("dimmable light is a slider", kind("light.dim") == "slider")
         check("non-dimmable light is a toggle", kind("light.plain") == "toggle")
-        check("fan is a toggle by default", kind("fan.one") == "toggle")
+        check("fan with speed control is a slider", kind("fan.one") == "slider")
+        check("fan without speed control is a toggle", kind("fan.basic") == "toggle")
+        check("toggle override on a fan with speed", kind("fan.one", control_type="toggle") == "toggle")
         check("switch is a toggle", kind("switch.one") == "toggle")
         check("cover with position is a slider", kind("cover.pos") == "slider")
         check("cover without position is a toggle", kind("cover.nopos") == "toggle")
-        check("slider override on a fan with speed", kind("fan.one", control_type="slider") == "slider")
         check("slider override on a switch falls back to toggle", kind("switch.one", control_type="slider") == "toggle")
         check("toggle override on a dimmable light", kind("light.dim", control_type="toggle") == "toggle")
 
@@ -202,6 +203,30 @@ def run():
         check("spin speed follows the percentage", d1 == "0.943s", d1)
         make("fan.one", animate=False)
         check("animation can be turned off", not js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
+
+        # 7b. Fan slider snaps to percentage_step
+        make("fan.one", wide=True)
+        b = box(".tile")
+        y = b[1] + b[3] / 2
+        page.mouse.move(b[0] + b[2] * 0.5, y)
+        page.mouse.down()
+        page.mouse.move(b[0] + b[2] * 0.82, y, steps=6)
+        check("fan preview snaps to the step", js(f"{sr}.querySelector('.fill').style.width") == "75%", js(f"{sr}.querySelector('.fill').style.width"))
+        page.mouse.up()
+        calls = js("window.calls")
+        check("fan release sets the snapped percentage", calls == [["fan", "set_percentage", {"entity_id": "fan.one", "percentage": 75}]], calls)
+        make("fan.one", wide=True)
+        b = box(".tile")
+        page.mouse.move(b[0] + b[2] * 0.5, y)
+        page.mouse.down()
+        page.mouse.move(b[0] + 2, y, steps=6)
+        page.mouse.up()
+        calls = js("window.calls")
+        check("fan dragged to zero turns off", len(calls) == 1 and calls[0][1] == "turn_off", calls)
+        make("fan.one")
+        js(f"{sr}.querySelector('.tile').dispatchEvent(new KeyboardEvent('keydown', {{key: 'ArrowRight'}}))")
+        calls = js("window.calls")
+        check("fan arrow key moves one step", calls and calls[0][2]["percentage"] == 75, calls)
 
         # 8. Hold
         make("switch.one", hold_action={"action": "more-info"})

@@ -59,11 +59,23 @@ function ecResolve(config, stateObj) {
   let kind = "toggle";
   const wanted = config.control_type || "auto";
   if (wanted === "slider") kind = ecSliderSupported(domain, stateObj) ? "slider" : "toggle";
-  else if (wanted === "auto" && (domain === "light" || domain === "cover")) {
+  else if (wanted === "auto" && (domain === "light" || domain === "cover" || domain === "fan")) {
     kind = ecSliderSupported(domain, stateObj) ? "slider" : "toggle";
   }
   const strip = domain === "cover" && (config.end_buttons === undefined || config.end_buttons === "auto" || config.end_buttons === true);
   return { domain, kind, strip };
+}
+
+/* A fan moves in steps of percentage_step (for example 25 for four speeds); other sliders by 1. */
+function ecStep(domain, stateObj) {
+  const step = domain === "fan" ? Number(stateObj.attributes && stateObj.attributes.percentage_step) : 1;
+  return step > 0 ? step : 1;
+}
+
+function ecSnap(domain, stateObj, pct) {
+  const step = ecStep(domain, stateObj);
+  if (step <= 1) return Math.max(0, Math.min(100, Math.round(pct)));
+  return Math.max(0, Math.min(100, Math.round(Math.round(pct / step) * step)));
 }
 
 function ecValue(domain, stateObj) {
@@ -481,7 +493,7 @@ class EntityControlCard extends HTMLElement {
   _valueAt(clientX) {
     const rect = this._tile.getBoundingClientRect();
     const pct = ((clientX - rect.left) / rect.width) * 100;
-    return Math.max(0, Math.min(100, Math.round(pct)));
+    return ecSnap(this._mode.domain, this._stateObj(), pct);
   }
 
   _key(e) {
@@ -492,7 +504,8 @@ class EntityControlCard extends HTMLElement {
       e.preventDefault();
       const stateObj = this._stateObj();
       const now = this._preview !== null ? this._preview : ecValue(this._mode.domain, stateObj);
-      const next = Math.max(0, Math.min(100, now + (e.key === "ArrowRight" ? 5 : -5)));
+      const step = this._mode.domain === "fan" ? ecStep("fan", stateObj) : 5;
+      const next = ecSnap(this._mode.domain, stateObj, now + (e.key === "ArrowRight" ? step : -step));
       this._commit(next);
       this._update();
     }

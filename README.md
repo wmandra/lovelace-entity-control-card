@@ -8,7 +8,8 @@ One tile for lights, fans, switches and covers. The behavior follows the entity'
 | --- | --- |
 | Dimmable light | Slider: drag to dim, tap to toggle. Fill uses the light's own color when it has one. |
 | Light that only switches on and off | Toggle |
-| Fan | Toggle with an icon that spins while on, faster at a higher speed. |
+| Fan with speed control | Slider that snaps to the fan's `percentage_step` (25 gives four speeds); drag to zero turns it off. The icon spins while on, faster at a higher speed. |
+| Fan without speed control | Toggle with the same spinning icon |
 | Switch, input_boolean | Toggle |
 | Cover with position | Slider plus an end strip (about a quarter of the width) with full open and full close buttons stacked vertically. |
 | Cover without position | Toggle plus the end strip |
@@ -36,7 +37,7 @@ hold_action:
 | `entity` | required | `light`, `fan`, `switch`, `cover` or `input_boolean`. |
 | `name` | friendly name | Text, or a composable name: a list of parts in any order (`area`, `floor`, `device`, `entity`, `text` with `text:`), joined with spaces, as in the fan button card and Mushroom. `""` shows no name. The editor uses the Home Assistant name selector. |
 | `icon` | entity icon | Any icon. |
-| `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed for a fan. Without it the card quietly becomes a toggle. |
+| `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. |
 | `show_icon`, `show_state` | `true` | |
 | `animate` | `true` | Fan only. Spin the icon while on. |
 | `end_buttons` | `auto` | Cover only. `false` hides the end strip. |
