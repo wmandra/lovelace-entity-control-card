@@ -104,6 +104,47 @@ function ecStateColor(domain, stateObj, active, fallback) {
   return chain;
 }
 
+/* The name shown: a plain string, or the parts of a composable name (area, floor, device,
+ * entity, text, in any order) joined with spaces. Falls back to the friendly name. */
+function ecName(config, hass, stateObj) {
+  const cfg = config.name;
+  if (typeof cfg === "string" && cfg !== "") return cfg;
+  const id = config.entity;
+  const friendly = (stateObj && stateObj.attributes && stateObj.attributes.friendly_name) || id;
+  const parts = Array.isArray(cfg) ? cfg : cfg && typeof cfg === "object" ? [cfg] : null;
+  if (!parts) return friendly;
+  const reg = hass && hass.entities && hass.entities[id];
+  const dev = reg && reg.device_id && hass.devices ? hass.devices[reg.device_id] : undefined;
+  const areaId = (reg && reg.area_id) || (dev && dev.area_id);
+  const area = areaId && hass.areas ? hass.areas[areaId] : undefined;
+  const deviceName = dev ? dev.name_by_user || dev.name : undefined;
+  const out = [];
+  for (const part of parts) {
+    let value;
+    switch (part && part.type) {
+      case "area":
+        value = area && area.name;
+        break;
+      case "floor":
+        value = area && area.floor_id && hass.floors && hass.floors[area.floor_id] ? hass.floors[area.floor_id].name : undefined;
+        break;
+      case "device":
+        value = deviceName;
+        break;
+      case "entity":
+        value = (reg && reg.name) || (deviceName && friendly.startsWith(`${deviceName} `) ? friendly.slice(deviceName.length + 1) : friendly);
+        break;
+      case "text":
+        value = part.text;
+        break;
+      default:
+        value = undefined;
+    }
+    if (value) out.push(value);
+  }
+  return out.length ? out.join(" ") : friendly;
+}
+
 const EC_ICONS = {
   light: "mdi:lightbulb",
   fan: "mdi:fan",
@@ -268,7 +309,7 @@ class EntityControlCard extends HTMLElement {
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);
 
-    this._nameEl.textContent = cfg.name !== undefined ? cfg.name : (stateObj.attributes && stateObj.attributes.friendly_name) || cfg.entity;
+    this._nameEl.textContent = cfg.name === "" ? "" : ecName(cfg, this._hass, stateObj);
     this._stateEl.textContent = this._stateText(stateObj, value, on);
 
     if (cfg.show_icon !== false) this._renderIcon(stateObj);
@@ -512,7 +553,7 @@ class EntityControlCardEditor extends HTMLElement {
     const d = this._domain();
     const schema = [
       { name: "entity", required: true, selector: { entity: { domain: ["light", "fan", "switch", "cover", "input_boolean"] } } },
-      { name: "name", selector: { text: {} } },
+      { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } },
       { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
     ];
     if (d === "light" || d === "cover" || d === "fan") {

@@ -34,7 +34,7 @@ hold_action:
 | Option | Default | Description |
 | --- | --- | --- |
 | `entity` | required | `light`, `fan`, `switch`, `cover` or `input_boolean`. |
-| `name` | friendly name | Text. |
+| `name` | friendly name | Text, or a composable name: a list of parts in any order (`area`, `floor`, `device`, `entity`, `text` with `text:`), joined with spaces, as in the fan button card and Mushroom. `""` shows no name. The editor uses the Home Assistant name selector. |
 | `icon` | entity icon | Any icon. |
 | `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed for a fan. Without it the card quietly becomes a toggle. |
 | `show_icon`, `show_state` | `true` | |

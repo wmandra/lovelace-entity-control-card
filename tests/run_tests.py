@@ -102,6 +102,19 @@ def run():
         check("an off switch icon uses --state-switch-inactive-color", icon == "rgb(5, 5, 5)", icon)
         js("document.documentElement.style.cssText = ''")
 
+        # 2c. Composable names
+        js("""() => { window.states['light.dim'].attributes.friendly_name = 'Great Room Dimmer'; const h = window.makeHass(); h.entities = { 'light.dim': { entity_id: 'light.dim', device_id: 'd1', area_id: null, name: null } }; h.devices = { d1: { name: 'Great Room', area_id: 'a1' } }; h.areas = { a1: { name: 'Main Area', floor_id: 'f1' } }; h.floors = { f1: { name: 'Ground' } }; window.__rich = h; }""")
+        def named(name):
+            js("([n]) => { const host = document.getElementById('host'); host.innerHTML = ''; const c = document.createElement('entity-control-card'); c.setConfig({entity: 'light.dim', name: n}); host.appendChild(c); c.hass = window.__rich; }", [name])
+            return js(f"{sr}.querySelector('.name').textContent")
+        check("composable name: area", named([{"type": "area"}]) == "Main Area")
+        check("composable name: single object", named({"type": "area"}) == "Main Area")
+        check("composable name: device then entity", named([{"type": "device"}, {"type": "entity"}]) == "Great Room Dimmer", named([{"type": "device"}, {"type": "entity"}]))
+        check("composable name: floor, area and text", named([{"type": "floor"}, {"type": "area"}, {"type": "text", "text": "Lights"}]) == "Ground Main Area Lights")
+        check("composable name without registry data falls back to the friendly name", named([{"type": "area"}]) == "Main Area" and js("(() => { const c = document.querySelector('entity-control-card'); c.hass = window.makeHass(); return c.shadowRoot.querySelector('.name').textContent; })()") == "Great Room Dimmer")
+        check("plain string names still work", named("Lamp") == "Lamp")
+        js("window.states['light.dim'].attributes.friendly_name = 'Dimmer'")
+
         # 3. Tap
         make("switch.one")
         tap(".tile")
