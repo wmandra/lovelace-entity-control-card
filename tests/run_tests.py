@@ -1,0 +1,207 @@
+"""Browser tests for the card, run in Chromium against tests/harness.html.
+
+Usage: python3 tests/run_tests.py   (set CHROME_PATH to use an installed Chrome)
+"""
+import functools
+import http.server
+import os
+import pathlib
+import threading
+
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+failures = []
+
+
+def serve():
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
+    handler.log_message = lambda *a, **k: None
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def check(name, condition, detail=""):
+    print(("PASS  " if condition else "FAIL  ") + name + (f"  [{detail}]" if detail and not condition else ""))
+    if not condition:
+        failures.append(name)
+
+
+def run():
+    server = serve()
+    url = f"http://127.0.0.1:{server.server_address[1]}/tests/harness.html"
+    with sync_playwright() as p:
+        kwargs = {"args": ["--proxy-bypass-list=127.0.0.1"]}
+        if os.environ.get("CHROME_PATH"):
+            kwargs["executable_path"] = os.environ["CHROME_PATH"]
+            kwargs["args"].append("--no-sandbox")
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 700, "height": 500})
+        page.goto(url)
+
+        def js(expr, arg=None):
+            return page.evaluate(expr, arg)
+
+        def make(entity, wide=False, **extra):
+            js("([c, w]) => window.makeCard(c, w)", [{"type": "custom:entity-control-card", "entity": entity, **extra}, wide])
+
+        sr = "document.querySelector('entity-control-card').shadowRoot"
+
+        def box(sel):
+            return js(f"(() => {{ const r = {sr}.querySelector('{sel}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }})()")
+
+        def tap(sel):
+            b = box(sel)
+            page.mouse.click(b[0] + b[2] / 2, b[1] + b[3] / 2)
+            page.wait_for_timeout(60)
+
+        def kind(entity, **extra):
+            make(entity, **extra)
+            return js(f"{sr}.querySelector('.tile').className.replace('tile ', '').trim()")
+
+        # 1. Auto behavior by domain
+        check("dimmable light is a slider", kind("light.dim") == "slider")
+        check("non-dimmable light is a toggle", kind("light.plain") == "toggle")
+        check("fan is a toggle by default", kind("fan.one") == "toggle")
+        check("switch is a toggle", kind("switch.one") == "toggle")
+        check("cover with position is a slider", kind("cover.pos") == "slider")
+        check("cover without position is a toggle", kind("cover.nopos") == "toggle")
+        check("slider override on a fan with speed", kind("fan.one", control_type="slider") == "slider")
+        check("slider override on a switch falls back to toggle", kind("switch.one", control_type="slider") == "toggle")
+        check("toggle override on a dimmable light", kind("light.dim", control_type="toggle") == "toggle")
+
+        # 2. Display
+        make("light.dim")
+        check("name from friendly_name", js(f"{sr}.querySelector('.name').textContent") == "Dimmer")
+        check("light slider shows percent", js(f"{sr}.querySelector('.state').textContent") == "50%")
+        check("fill matches the brightness", js(f"{sr}.querySelector('.fill').style.width") == "50%")
+        make("light.dim", name="Lamp", show_state=False)
+        check("name override and hidden state", js(f"{sr}.querySelector('.name').textContent") == "Lamp" and js(f"{sr}.querySelector('.state').hidden"))
+        make("light.color")
+        check("fill uses the light's own color", "255,0,0" in js(f"{sr}.querySelector('ha-card').style.getPropertyValue('--fill-color')").replace(" ", ""))
+        make("light.gone")
+        check("unavailable dims the card", js(f"{sr}.querySelector('ha-card').classList.contains('unavailable')"))
+        make("light.nope")
+        check("missing entity says so", "not found" in js(f"{sr}.textContent"))
+
+        # 3. Tap
+        make("switch.one")
+        tap(".tile")
+        check("tap toggles a switch", js("window.calls") == [["homeassistant", "toggle", {"entity_id": "switch.one"}]], js("window.calls"))
+        make("cover.pos")
+        tap(".tile")
+        check("tap toggles a cover with cover.toggle", js("window.calls") == [["cover", "toggle", {"entity_id": "cover.pos"}]], js("window.calls"))
+        make("switch.one", tap_action={"action": "none"})
+        tap(".tile")
+        check("tap_action none does nothing", js("window.calls") == [])
+        make("switch.one", tap_action={"action": "more-info"})
+        tap(".tile")
+        check("other tap actions go to Home Assistant", js("window.actions") and js("window.actions")[0]["action"] == "tap")
+
+        # 4. Slider drag
+        make("light.dim", wide=True)
+        b = box(".tile")
+        y = b[1] + b[3] / 2
+        page.mouse.move(b[0] + b[2] * 0.5, y)
+        page.mouse.down()
+        page.mouse.move(b[0] + b[2] * 0.8, y, steps=6)
+        check("dragging previews the value", js(f"{sr}.querySelector('.fill').style.width") in ("80%", "79%", "81%"), js(f"{sr}.querySelector('.fill').style.width"))
+        check("no service call while dragging", js("window.calls") == [])
+        page.mouse.up()
+        calls = js("window.calls")
+        check("release sets the brightness", len(calls) == 1 and calls[0][1] == "turn_on" and 78 <= calls[0][2]["brightness_pct"] <= 82, calls)
+        check("a drag is not a tap", len(calls) == 1)
+        make("light.dim", wide=True)
+        b = box(".tile")
+        page.mouse.move(b[0] + b[2] * 0.5, y)
+        page.mouse.down()
+        page.mouse.move(b[0] + 1, y, steps=6)
+        page.mouse.up()
+        calls = js("window.calls")
+        check("dragging to zero turns the light off", len(calls) == 1 and calls[0][1] == "turn_off", calls)
+
+        # 5. Tap on a slider toggles
+        make("light.dim")
+        tap(".tile")
+        check("tap on a light slider toggles", js("window.calls") == [["homeassistant", "toggle", {"entity_id": "light.dim"}]], js("window.calls"))
+
+        # 6. Cover strip
+        make("cover.pos", wide=True)
+        check("cover shows the end strip", js(f"{sr}.querySelector('.strip') !== null"))
+        sw = box(".strip")[2]
+        cw = box("ha-card")[2]
+        check("strip is about a quarter of the width", abs(sw / cw - 0.25) < 0.02, sw / cw)
+        tap(".up")
+        tap(".down")
+        check("strip buttons open and close fully", js("window.calls") == [["cover", "open_cover", {"entity_id": "cover.pos"}], ["cover", "close_cover", {"entity_id": "cover.pos"}]], js("window.calls"))
+        check("cover state shows position", js(f"{sr}.querySelector('.state').textContent") == "Open · 100%", js(f"{sr}.querySelector('.state').textContent"))
+        b = box(".tile")
+        page.mouse.move(b[0] + b[2] * 0.9, b[1] + 40)
+        page.mouse.down()
+        page.mouse.move(b[0] + b[2] * 0.3, b[1] + 40, steps=6)
+        page.mouse.up()
+        calls = js("window.calls")
+        check("cover drag sets the position", calls and calls[-1][1] == "set_cover_position" and 25 <= calls[-1][2]["position"] <= 35, calls)
+        make("cover.pos", end_buttons=False)
+        check("end strip can be hidden", js(f"{sr}.querySelector('.strip') === null"))
+        make("light.dim")
+        check("no strip on lights", js(f"{sr}.querySelector('.strip') === null"))
+
+        # 7. Fan icon animation
+        make("fan.one")
+        check("fan icon spins while on", js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
+        d1 = js(f"{sr}.querySelector('.icon').style.getPropertyValue('--ec-spin')")
+        check("spin speed follows the percentage", d1 == "0.943s", d1)
+        make("fan.one", animate=False)
+        check("animation can be turned off", not js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
+
+        # 8. Hold
+        make("switch.one", hold_action={"action": "more-info"})
+        b = box(".tile")
+        page.mouse.move(b[0] + 20, b[1] + 20)
+        page.mouse.down()
+        page.wait_for_timeout(700)
+        page.mouse.up()
+        check("hold dispatches the hold action", js("window.actions") and js("window.actions")[0]["action"] == "hold", js("window.actions"))
+        check("a hold is not also a tap", js("window.calls") == [])
+        make("switch.one")
+        b = box(".tile")
+        page.mouse.move(b[0] + 20, b[1] + 20)
+        page.mouse.down()
+        page.wait_for_timeout(700)
+        page.mouse.up()
+        check("hold does nothing by default (and still counts as a tap)", js("window.actions") == [])
+
+        # 9. Keyboard
+        make("light.dim")
+        js(f"{sr}.querySelector('.tile').dispatchEvent(new KeyboardEvent('keydown', {{key: 'ArrowRight'}}))")
+        calls = js("window.calls")
+        check("arrow keys adjust a slider", calls and calls[0][2]["brightness_pct"] == 55, calls)
+
+        # 10. Height and validation
+        make("switch.one", height=64)
+        check("numeric height means pixels", abs(box("ha-card")[3] - 64) < 1, box("ha-card")[3])
+        for bad in [{"type": "x"}, {"type": "x", "entity": "light.a", "control_type": "wild"}]:
+            err = js("(c) => { try { document.createElement('entity-control-card').setConfig(c); return ''; } catch (e) { return e.message; } }", bad)
+            check("rejects " + str(bad), err != "", err)
+
+        # 11. Editor
+        js("""() => { const e = document.createElement('entity-control-card-editor'); e.setConfig({type: 'custom:entity-control-card', entity: 'cover.pos'}); document.body.appendChild(e); window.__ed = e; window.__out = null; e.addEventListener('config-changed', ev => window.__out = ev.detail.config); }""")
+        names = js("window.__ed._form.schema.map(s => s.name)")
+        check("editor shows cover options for a cover", "end_buttons" in names and "animate" not in names, names)
+        data = js("window.__ed._form.data")
+        check("editor shows defaults", data["control_type"] == "auto" and data["height"] == "100px" and data["show_state"] is True, data)
+        js("window.__ed._form.dispatchEvent(new CustomEvent('value-changed', {detail: {value: {entity: 'cover.pos', control_type: 'auto', height: '100px', show_state: false, show_icon: true, end_buttons: 'false', tap_action: {action: 'toggle'}, hold_action: {action: 'none'}}}}))")
+        out = js("window.__out")
+        check("editor stores only changed options", out == {"type": "custom:entity-control-card", "entity": "cover.pos", "show_state": False, "end_buttons": False}, out)
+
+        browser.close()
+    server.shutdown()
+    print()
+    print("FAILED: " + ", ".join(failures) if failures else "All checks passed")
+    raise SystemExit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    run()

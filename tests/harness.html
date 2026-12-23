@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>entity-control-card test harness</title>
+<style>
+  body { margin: 0; font-family: sans-serif; background: #1f2227; color: #eee; }
+  #host { width: 200px; margin: 20px; }
+  #host.wide { width: 400px; }
+</style>
+<div id="host"></div>
+<script>
+  customElements.define("ha-form", class extends HTMLElement {});
+  customElements.define("ha-icon", class extends HTMLElement {});
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = "<style>:host{display:block}</style><slot></slot>"; }
+  });
+  window.calls = [];
+  window.actions = [];
+  window.states = {
+    "light.dim": { state: "on", attributes: { friendly_name: "Dimmer", brightness: 128, supported_color_modes: ["brightness"] } },
+    "light.plain": { state: "off", attributes: { friendly_name: "Plain", supported_color_modes: ["onoff"] } },
+    "light.color": { state: "on", attributes: { friendly_name: "Color", brightness: 255, rgb_color: [255, 0, 0], supported_color_modes: ["xy"] } },
+    "fan.one": { state: "on", attributes: { friendly_name: "Fan", percentage: 50, supported_features: 1 } },
+    "switch.one": { state: "off", attributes: { friendly_name: "Switch" } },
+    "cover.pos": { state: "open", attributes: { friendly_name: "Shade", current_position: 100, supported_features: 15 } },
+    "cover.nopos": { state: "closed", attributes: { friendly_name: "Gate", supported_features: 3 } },
+    "light.gone": { state: "unavailable", attributes: { friendly_name: "Gone" } },
+  };
+  window.makeHass = () => ({ states: window.states, callService: (d, s, data) => window.calls.push([d, s, data]) });
+  window.makeCard = async (config, wide) => {
+    const host = document.getElementById("host");
+    host.innerHTML = "";
+    host.className = wide ? "wide" : "";
+    window.calls.length = 0;
+    window.actions.length = 0;
+    const card = document.createElement("entity-control-card");
+    card.addEventListener("hass-action", (e) => window.actions.push(e.detail));
+    card.setConfig(config);
+    host.appendChild(card);
+    card.hass = makeHass();
+    await new Promise((r) => setTimeout(r, 100));
+    return card;
+  };
+</script>
+<script src="../lovelace-entity-control-card.js"></script>
