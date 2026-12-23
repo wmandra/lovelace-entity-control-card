@@ -186,7 +186,7 @@ class EntityControlCard extends HTMLElement {
         .tile { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; cursor: pointer; outline: none; touch-action: manipulation; }
         .tile.slider { touch-action: pan-y; }
         .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-color); }
-        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width 0.2s ease; pointer-events: none; }
+        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.3s) ease; pointer-events: none; }
         .dragging .fill { transition: none; }
         .content { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-width: 0; pointer-events: none; }
         .icon { flex: none; --mdc-icon-size: 32px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color, currentColor); }
@@ -386,7 +386,6 @@ class EntityControlCard extends HTMLElement {
         } catch (err) {
           /* capture can fail for synthetic pointers */
         }
-        this._card.classList.add("dragging");
         this._tile.classList.add("dragging");
       }
     }

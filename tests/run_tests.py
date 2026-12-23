@@ -121,6 +121,21 @@ def run():
         calls = js("window.calls")
         check("dragging to zero turns the light off", len(calls) == 1 and calls[0][1] == "turn_off", calls)
 
+        # 4b. After a drag the fill still animates when the state changes (it used to stay hard-cut)
+        make("light.dim", wide=True)
+        b = box(".tile")
+        page.mouse.move(b[0] + b[2] * 0.5, y)
+        page.mouse.down()
+        page.mouse.move(b[0] + b[2] * 0.7, y, steps=4)
+        page.mouse.up()
+        page.wait_for_timeout(1700)
+        js("() => { window.states['light.dim'] = {state: 'off', attributes: {friendly_name: 'D', supported_color_modes: ['brightness']}}; document.querySelector('entity-control-card').hass = makeHass(); }")
+        page.wait_for_timeout(60)
+        mid = js(f"{sr}.querySelector('.fill').getBoundingClientRect().width")
+        full = box(".tile")[2]
+        check("fill animates after a drag (not a hard cut)", 1 < mid < full * 0.65, f"{mid} of {full}")
+        js("window.states['light.dim'] = {state: 'on', attributes: {friendly_name: 'Dimmer', brightness: 128, supported_color_modes: ['brightness']}}")
+
         # 5. Tap on a slider toggles
         make("light.dim")
         tap(".tile")
