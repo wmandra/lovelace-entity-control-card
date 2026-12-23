@@ -56,7 +56,7 @@ Hue scene group lights: keep them out of popups (changing them directly knocks s
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`.
+CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.5s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`.
 
 ## Not built
 

@@ -147,10 +147,12 @@ def run():
         page.mouse.up()
         page.wait_for_timeout(1700)
         js("() => { window.states['light.dim'] = {state: 'off', attributes: {friendly_name: 'D', supported_color_modes: ['brightness']}}; document.querySelector('entity-control-card').hass = makeHass(); }")
-        page.wait_for_timeout(60)
+        page.wait_for_timeout(120)
         mid = js(f"{sr}.querySelector('.fill').getBoundingClientRect().width")
         full = box(".tile")[2]
-        check("fill animates after a drag (not a hard cut)", 1 < mid < full * 0.65, f"{mid} of {full}")
+        op = js(f"parseFloat(getComputedStyle({sr}.querySelector('.fill')).opacity)")
+        check("fill animates after a drag (not a hard cut)", 1 < mid < full * 0.8, f"{mid} of {full}")
+        check("fill fades as it leaves", 0 < op < 0.55, op)
         js("window.states['light.dim'] = {state: 'on', attributes: {friendly_name: 'Dimmer', brightness: 128, supported_color_modes: ['brightness']}}")
 
         # 5. Tap on a slider toggles

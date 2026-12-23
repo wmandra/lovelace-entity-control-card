@@ -194,17 +194,18 @@ class EntityControlCard extends HTMLElement {
           backdrop-filter: var(--entity-control-card-backdrop-filter, blur(15px) saturate(120%));
           border-radius: var(--entity-control-card-radius, var(--ha-card-border-radius, 12px));
           color: var(--entity-control-card-text-color, var(--primary-text-color));
-          transition: background 0.25s ease; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+          transition: background var(--entity-control-card-transition, 0.5s) ease; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
         }
         ha-card.on { background: var(--entity-control-card-background-on, rgba(255,255,255,0.22)); }
         ha-card.unavailable { opacity: 0.5; }
         .tile { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; cursor: pointer; outline: none; touch-action: manipulation; }
         .tile.slider { touch-action: pan-y; }
         .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-color); }
-        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.3s) ease; pointer-events: none; }
+        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.5s) ease, opacity var(--entity-control-card-transition, 0.5s) ease; pointer-events: none; }
+        .fill.off { opacity: 0; }
         .dragging .fill { transition: none; }
         .content { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-width: 0; pointer-events: none; }
-        .icon { flex: none; --mdc-icon-size: 32px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color, currentColor); }
+        .icon { flex: none; --mdc-icon-size: 32px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color, currentColor); transition: color var(--entity-control-card-transition, 0.5s) ease; }
         .icon.spin ha-state-icon, .icon.spin ha-icon { animation: ec-spin var(--ec-spin, 0.667s) linear infinite; }
         @keyframes ec-spin { to { transform: rotate(360deg); } }
         .text { min-width: 0; display: flex; flex-direction: column; }
@@ -258,6 +259,7 @@ class EntityControlCard extends HTMLElement {
     const value = this._preview !== null ? this._preview : ecValue(m.domain, stateObj);
     if (m.kind === "slider") {
       this._fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
+      this._fill.classList.toggle("off", value <= 0);
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
     }
     const own = cfg.color || ecEntityColor(stateObj);
