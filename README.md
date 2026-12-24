@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/wmandra/lovelace-entity-control-card/actions/workflows/ci.yml/badge.svg)](https://github.com/wmandra/lovelace-entity-control-card/actions/workflows/ci.yml)
 
-One tile for lights, fans, switches, covers, thermostats, media players and scene selectors. The behavior follows the entity's domain, so one card replaces a mix of slider, button, cover and thermostat cards.
+One tile for lights, fans, switches, covers, locks, thermostats, media players and scene selectors. The behavior follows the entity's domain, so one card replaces a mix of slider, button, cover and thermostat cards.
 
 | Entity | `control_type: auto` |
 | --- | --- |

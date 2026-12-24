@@ -832,7 +832,12 @@ class EntityControlCard extends HTMLElement {
     if (d === "cover") this._call("cover", "toggle");
     else if (d === "media_player") this._call("media_player", this._config.toggle_target === "power" ? "toggle" : "media_play_pause");
     else if (this._mode.kind === "select") this._openList();
-    else this._call("homeassistant", "toggle");
+    else if (d === "lock") {
+      /* A lock has no toggle service: locked unlocks, anything else locks. */
+      const st = this._stateObj();
+      if (!st || st.state === "unavailable" || st.state === "unknown") return;
+      this._call("lock", st.state === "locked" ? "unlock" : "lock");
+    } else this._call("homeassistant", "toggle");
   }
 
   _commit(pct) {
