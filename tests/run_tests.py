@@ -290,6 +290,7 @@ def run():
         js("""() => { const e = document.createElement('entity-control-card-editor'); e.setConfig({type: 'custom:entity-control-card', entity: 'switch.one', animate: false, end_buttons: false}); document.body.appendChild(e); window.__ed2 = e; window.__out2 = null; e.addEventListener('config-changed', ev => window.__out2 = ev.detail.config); }""")
         top = js("window.__ed2._form.schema.map(g => g.title || g.name)")
         check("editor groups: Features, Appearance, Interactions", top == ["entity", "name", "icon", "control_type", "Features", "Appearance", "Interactions"], top)
+        check("editor groups start collapsed", js("window.__ed2._form.schema.filter(g => g.schema).every(g => !g.expanded)"))
         d2 = js("window.__ed2._form.data")
         check("old names show under the new ones", d2["icon_animation"] is False and d2["show_controls"] is False and "animate" not in d2 and "end_buttons" not in d2, d2)
         js("window.__ed2._form.dispatchEvent(new CustomEvent('value-changed', {detail: {value: {...window.__ed2._form.data, show_state: false}}}))")
