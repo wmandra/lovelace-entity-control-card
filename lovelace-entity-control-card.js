@@ -317,9 +317,7 @@ class EntityControlCard extends HTMLElement {
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
     }
     const own = cfg.color || ecEntityColor(stateObj);
-    /* A light without a color of its own (brightness only, or on/off) is white, not the theme's yellow;
-       --entity-control-card-light-color changes that for the whole dashboard. */
-    const color = own || (m.domain === "light" ? "var(--entity-control-card-light-color, #ffffff)" : ecStateColor(m.domain, stateObj, true, "var(--primary-color)"));
+    const color = own || ecStateColor(m.domain, stateObj, true, "var(--primary-color)");
     const iconColor = on ? color : ecStateColor(m.domain, stateObj, false, "currentColor");
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);

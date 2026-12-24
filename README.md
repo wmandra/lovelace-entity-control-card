@@ -42,7 +42,7 @@ hold_action:
 | `icon_animation` | `true` | Fan only. Spin the icon while on. |
 | `show_controls` | `true` | Cover only. `false` hides the end strip with full open and full close. |
 | `height` | `100px` | A number (pixels) or any CSS length. |
-| `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color; a light with no color of its own (brightness only, or on/off) is white (`--entity-control-card-light-color` changes that); other entities use the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
+| `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
 | `hold_action` | `none` | `none`, `more-info` (the stock dialog), or any action. For a Browser Mod popup use `fire-dom-event`. Hold takes half a second and is not also a tap. |
 
@@ -57,7 +57,7 @@ Hue scene group lights: keep them out of popups (changing them directly knocks s
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--entity-control-card-light-color` (the fill of a light without a color of its own, default white), `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`.
+CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`.
 
 ## Not built
 
