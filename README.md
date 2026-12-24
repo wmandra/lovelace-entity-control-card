@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/wmandra/lovelace-entity-control-card/actions/workflows/ci.yml/badge.svg)](https://github.com/wmandra/lovelace-entity-control-card/actions/workflows/ci.yml)
 
-One tile for lights, fans, switches and covers. The behavior follows the entity's domain, so one card replaces a mix of slider, button and cover cards.
+One tile for lights, fans, switches, covers, thermostats, media players and scene selectors. The behavior follows the entity's domain, so one card replaces a mix of slider, button, cover and thermostat cards.
 
 | Entity | `control_type: auto` |
 | --- | --- |
@@ -13,6 +13,9 @@ One tile for lights, fans, switches and covers. The behavior follows the entity'
 | Switch, input_boolean | Toggle |
 | Cover with position | Slider plus an end strip (about a quarter of the width) with full open and full close buttons stacked vertically. |
 | Cover without position | Toggle plus the end strip |
+| Thermostat (`climate`) | Current temperature large, the action and setpoint under it ("Heating to 70°"). An end strip with the setpoint buttons, mode buttons or switch buttons (see `controls`). Tap opens the more-info dialog. |
+| Media player | Title, artist and volume. Tap plays and pauses (or switches power). An end strip with volume + and -, or the whole tile as a volume slider (`control_type: slider`). |
+| `input_select`, `select` | The current option with a chevron. Tap opens a list; picking an option selects it. The list opens upward when the tile is near the bottom of the screen and does not get clipped by a scroller. |
 
 Everything is drawn inside the card (frosted background through `backdrop-filter`), so it does not depend on card-mod reaching into another card's internals.
 
@@ -34,19 +37,66 @@ hold_action:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `entity` | required | `light`, `fan`, `switch`, `cover` or `input_boolean`. |
+| `entity` | required | `light`, `fan`, `switch`, `cover`, `input_boolean`, `climate`, `media_player`, `input_select` or `select`. |
 | `name` | friendly name | Text, or a composable name: a list of parts in any order (`area`, `floor`, `device`, `entity`, `text` with `text:`), joined with spaces, as in the fan button card and Mushroom. `""` shows no name. The editor uses the Home Assistant name selector. |
-| `icon` | entity icon | Any icon. |
+| `icon` | entity icon | Any icon, or `none` to hide it. |
+| `secondary` | `auto` | The second line: `auto` (the state, or for a thermostat the action and setpoint), `none`, or any text. `show_state: false` still works and means `none`. |
 | `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. |
 | `show_icon`, `show_state` | `true` | |
 | `icon_animation` | `true` | Fan only. Spin the icon while on. |
-| `show_controls` | `true` | Cover only. `false` hides the end strip with full open and full close. |
+| `show_controls` | `true` | Cover, thermostat and media player. `false` hides the end strip, and nothing from `controls` shows even when it is set. On a media player with `control_type: slider` it makes the tile a plain tile. |
+| `controls` | by entity | Thermostat and media player. `none`, or a block: `type` and its options (below). Thermostat default `setpoint`, media player default `volume`. |
+| `toggle_target` | `playback` | Media player. What a tap does: `playback` (play and pause) or `power` (`media_player.toggle`). |
 | `height` | `100px` | A number (pixels) or any CSS length. |
 | `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
 | `hold_action` | `none` | `none`, `more-info` (the stock dialog), or any action. For a Browser Mod popup use `fire-dom-event`. Hold takes half a second and is not also a tap. |
 
 Hue scene group lights: keep them out of popups (changing them directly knocks scene helpers out of sync). With `hold_action: none`, which is the default, nothing opens.
+
+## Thermostat controls
+
+```yaml
+type: custom:entity-control-card
+entity: climate.master_bedroom
+name: Master Bedroom
+controls:
+  type: setpoint        # setpoint (default), modes, switches or none
+  step: 1               # optional; defaults to the thermostat's target_temp_step
+```
+
+- `setpoint`: + and - buttons. Taps add up and one `climate.set_temperature` is sent when they stop. The value stops at the thermostat's `min_temp` and `max_temp`. A heat/cool range moves as a whole. The buttons do nothing while the thermostat is off.
+- `modes`: one icon button per HVAC mode, the current mode highlighted. Without `modes:` every mode the thermostat supports is shown; with it, only the ones listed that the thermostat supports, in that order. More than three buttons are laid out in two columns. Quote `"off"` in YAML.
+- `switches`: icon buttons for other entities, for example the shower heads. Each entry is an entity id or `{entity, icon, name}`; tapping toggles it and an on entity is highlighted.
+
+```yaml
+controls:
+  type: modes
+  modes: [heat, cool, "off"]
+```
+
+```yaml
+controls:
+  type: switches
+  entities:
+    - switch.master_shower_rain
+    - entity: switch.master_shower_main
+      icon: mdi:shower-head
+      name: Main head
+```
+
+## Media player controls
+
+```yaml
+type: custom:entity-control-card
+entity: media_player.theater
+controls:
+  type: volume          # volume (default) or none
+  step: 5               # percent
+toggle_target: power    # tap switches power instead of play and pause
+```
+
+`control_type: slider` makes the tile a volume slider instead (drag or arrow keys), without the strip.
 
 ## Gestures
 
@@ -57,11 +107,11 @@ Hue scene group lights: keep them out of popups (changing them directly knocks s
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`.
+CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) and `--entity-control-card-list-background` (scene list).
 
 ## Not built
 
-A built-in popup (use Browser Mod or the stock dialog), a color picker, stop for covers, double tap, climate and media entities.
+A built-in popup (use Browser Mod or the stock dialog), a color picker, stop for covers, double tap, thermostat fan mode and presets, media player source, mute and transport buttons, and per-option icons for the scene list. The scene list uses the browser's top layer (the Popover API); without it the list is a fixed-position box that an ancestor with a transform could clip.
 
 ## Development
 

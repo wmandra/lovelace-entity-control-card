@@ -1,11 +1,14 @@
 /*
  * Entity Control Card for Home Assistant
  *
- * One tile for lights, fans, switches and covers. The behavior follows the
- * entity's domain (override with control_type): a dimmable light is a slider,
- * a fan or switch is a toggle with an animated icon, a cover is a slider with
- * an end strip for full open and full close. Hold can do nothing, open a
- * popup or the stock more-info dialog.
+ * One tile for lights, fans, switches, covers, thermostats, media players and
+ * scene selectors. The behavior follows the entity's domain (override with
+ * control_type): a dimmable light is a slider, a fan or switch is a toggle with
+ * an animated icon, a cover is a slider with an end strip for full open and full
+ * close, a thermostat shows the temperature with a strip (setpoint, modes or
+ * switches), a media player has volume buttons or a volume slider, an
+ * input_select opens a list. Hold can do nothing, open a popup or the stock
+ * more-info dialog.
  *
  * https://github.com/wmandra/lovelace-entity-control-card
  */
@@ -23,6 +26,21 @@ const EC_DEFAULTS = {
 
 const EC_OFF = new Set(["off", "closed", "unavailable", "unknown", "idle", "standby"]);
 const EC_DRAG_PX = 8;
+const EC_SETPOINT_DELAY = 600;
+const EC_VOLUME_DELAY = 300;
+const EC_PREVIEW_HOLD = 1500;
+const EC_CONTROL_TYPES = { climate: ["setpoint", "modes", "switches", "none"], media_player: ["volume", "none"] };
+const EC_MODE_ICONS = {
+  off: "mdi:power",
+  heat: "mdi:fire",
+  cool: "mdi:snowflake",
+  heat_cool: "mdi:sun-snowflake-variant",
+  auto: "mdi:thermostat-auto",
+  dry: "mdi:water-percent",
+  fan_only: "mdi:fan",
+};
+const EC_PLAIN_ICON_DOMAINS = ["input_select", "select"];
+const EC_UNAVAILABLE = ["off", "unavailable", "unknown"];
 const EC_HOLD_MS = 500;
 
 /* ---------- helpers ---------- */
@@ -46,10 +64,47 @@ function ecHasSpeed(stateObj) {
   return ((stateObj.attributes && stateObj.attributes.supported_features) & 1) === 1;
 }
 
+/* media_player features: VOLUME_SET = 4, VOLUME_STEP = 1024. */
+function ecHasVolumeSet(stateObj) {
+  return ((stateObj.attributes && stateObj.attributes.supported_features) & 4) === 4;
+}
+
+function ecHasVolumeStep(stateObj) {
+  return ((stateObj.attributes && stateObj.attributes.supported_features) & 1024) === 1024;
+}
+
+/* The controls option as {type, ...}: absent means the domain's default, "none" or type none hides them. */
+function ecControls(config) {
+  const domain = ecDomain(config.entity);
+  const dflt = domain === "climate" ? "setpoint" : domain === "media_player" ? "volume" : "none";
+  const raw = config.controls;
+  if (raw === undefined || raw === null || raw === "") return { type: dflt };
+  if (raw === "none") return { type: "none" };
+  if (typeof raw === "object" && !Array.isArray(raw)) return { ...raw, type: raw.type || dflt };
+  return { type: "invalid" };
+}
+
+function ecDefaultTap(domain) {
+  return domain === "climate" ? { action: "more-info" } : { action: "toggle" };
+}
+
+function ecDeg(v) {
+  return `${Number(Number(v).toFixed(1))}°`;
+}
+
+function ecDeg2(v) {
+  return v === undefined || v === null || Number.isNaN(Number(v)) ? "–" : ecDeg(v);
+}
+
+function ecCap(text) {
+  return String(text).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
 function ecSliderSupported(domain, stateObj) {
   if (domain === "light") return ecDimmable(stateObj);
   if (domain === "cover") return ecHasPosition(stateObj);
   if (domain === "fan") return ecHasSpeed(stateObj);
+  if (domain === "media_player") return true;
   return false;
 }
 
@@ -58,12 +113,23 @@ function ecResolve(config, stateObj) {
   const domain = ecDomain(config.entity);
   let kind = "toggle";
   const wanted = config.control_type || "auto";
-  if (wanted === "slider") kind = ecSliderSupported(domain, stateObj) ? "slider" : "toggle";
+  const controls = ecControls(config);
+  if (domain === "climate") kind = "climate";
+  else if (domain === "input_select" || domain === "select") kind = "select";
+  /* A media player's volume support is not checked here: many players drop their features while off. */
+  else if (domain === "media_player") kind = wanted === "slider" && config.show_controls !== false ? "slider" : "toggle";
+  else if (wanted === "slider") kind = ecSliderSupported(domain, stateObj) ? "slider" : "toggle";
   else if (wanted === "auto" && (domain === "light" || domain === "cover" || domain === "fan")) {
     kind = ecSliderSupported(domain, stateObj) ? "slider" : "toggle";
   }
-  const strip = domain === "cover" && config.show_controls !== false;
-  return { domain, kind, strip };
+  /* show_controls: false always wins over a controls block. */
+  let strip = null;
+  if (config.show_controls !== false) {
+    if (domain === "cover") strip = "cover";
+    else if (domain === "climate" && controls.type !== "none") strip = controls.type;
+    else if (domain === "media_player" && kind !== "slider" && controls.type === "volume") strip = "volume";
+  }
+  return { domain, kind, strip, controls };
 }
 
 /* A fan moves in steps of percentage_step (for example 25 for four speeds); other sliders by 1. */
@@ -86,12 +152,14 @@ function ecValue(domain, stateObj) {
   }
   if (domain === "cover") return a.current_position === undefined || a.current_position === null ? (stateObj.state === "open" ? 100 : 0) : Number(a.current_position);
   if (domain === "fan") return stateObj.state === "on" ? (a.percentage === undefined || a.percentage === null ? 100 : Number(a.percentage)) : 0;
+  if (domain === "media_player") return a.volume_level === undefined || a.volume_level === null ? 0 : Math.round(Number(a.volume_level) * 100);
   return stateObj.state === "on" ? 100 : 0;
 }
 
 function ecIsOn(domain, stateObj) {
   const s = stateObj.state;
   if (domain === "cover") return s === "open" || s === "opening" || s === "closing";
+  if (domain === "media_player") return s === "playing" || s === "buffering" || s === "on";
   return !EC_OFF.has(s);
 }
 
@@ -163,6 +231,10 @@ const EC_ICONS = {
   switch: "mdi:toggle-switch",
   cover: "mdi:window-shutter",
   input_boolean: "mdi:toggle-switch",
+  climate: "mdi:thermostat",
+  media_player: "mdi:speaker",
+  input_select: "mdi:palette",
+  select: "mdi:palette",
 };
 
 /* ---------- the card ---------- */
@@ -177,6 +249,18 @@ class EntityControlCard extends HTMLElement {
     this._preview = null;
     this._previewTimer = null;
     this._holdTimer = null;
+    this._sp = null;
+    this._spTimer = null;
+    this._volTimer = null;
+    this._list = null;
+    this._pendingOption = null;
+    this._pendingTimer = null;
+    this._stripSig = null;
+  }
+
+  disconnectedCallback() {
+    this._closeList();
+    for (const t of ["_previewTimer", "_holdTimer", "_spTimer", "_volTimer", "_pendingTimer"]) clearTimeout(this[t]);
   }
 
   static getConfigElement() {
@@ -195,6 +279,20 @@ class EntityControlCard extends HTMLElement {
     if (!["auto", "toggle", "slider", undefined].includes(config.control_type)) {
       throw new Error("'control_type' must be auto, toggle or slider");
     }
+    const domain = ecDomain(config.entity);
+    if (config.controls !== undefined) {
+      const allowed = EC_CONTROL_TYPES[domain];
+      const c = ecControls(config);
+      if (!allowed && c.type !== "none") throw new Error("'controls' is only for climate and media_player entities");
+      if (allowed && !allowed.includes(c.type)) throw new Error(`'controls.type' must be ${allowed.join(", ")}`);
+      if (c.type === "switches" && !(Array.isArray(c.entities) && c.entities.length)) throw new Error("'controls.entities' needs at least one entity");
+      if (c.step !== undefined && !(Number(c.step) > 0)) throw new Error("'controls.step' must be a number above 0");
+      if (c.modes !== undefined && !Array.isArray(c.modes)) throw new Error("'controls.modes' must be a list");
+    }
+    if (config.toggle_target !== undefined && !["playback", "power"].includes(config.toggle_target)) {
+      throw new Error("'toggle_target' must be playback or power");
+    }
+    if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
     this._config = { ...config };
     this._built = false;
     if (this._hass) this._build();
@@ -264,21 +362,49 @@ class EntityControlCard extends HTMLElement {
         @keyframes ec-spin { to { transform: rotate(360deg); } }
         .text { min-width: 0; display: flex; flex-direction: column; }
         .name { font-weight: 500; font-size: var(--entity-control-card-name-size, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .state { font-size: var(--entity-control-card-state-size, 13px); opacity: 0.75; }
+        .state { font-size: var(--entity-control-card-state-size, 13px); opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .content.climate { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; box-sizing: border-box; }
+        .climate .head { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+        .climate .icon { --mdc-icon-size: 20px; width: 20px; height: 20px; }
+        .climate .name { font-size: var(--entity-control-card-climate-name-size, 14px); }
+        .climate .big { font-size: var(--entity-control-card-temperature-size, 30px); font-weight: 500; line-height: 1.05; }
+        .climate .state, .climate .head { max-width: 100%; }
+        .tile.select .content { flex: 1; padding-right: 44px; }
+        .chev { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); --mdc-icon-size: 22px; opacity: 0.7; pointer-events: none; }
+        .strip.cols2 { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; width: 40%; }
+        .strip.cols2 button + button { border-top: 1px solid rgba(255,255,255,0.12); }
+        .strip.cols2 button:nth-child(-n+2) { border-top: 0; }
+        .strip.cols2 button:nth-child(2n) { border-left: 1px solid rgba(255,255,255,0.12); }
+        .strip button.active { background: var(--entity-control-card-strip-active, rgba(255,255,255,0.2)); }
+        .strip button.disabled { opacity: 0.35; pointer-events: none; }
+        .strip[hidden] { display: none; }
+        .list { position: fixed; inset: auto; margin: 0; padding: 6px; box-sizing: border-box; overflow-y: auto; border: 1px solid rgba(255,255,255,0.16); border-radius: var(--entity-control-card-radius, var(--ha-card-border-radius, 12px)); background: var(--entity-control-card-list-background, var(--card-background-color, #262a30)); color: var(--entity-control-card-text-color, var(--primary-text-color)); box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-family: inherit; }
+        .list button { appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+        .list button:hover, .list button:focus-visible { background: rgba(255,255,255,0.12); outline: none; }
+        .list button.sel { background: rgba(255,255,255,0.18); }
+        .list ha-icon { --mdc-icon-size: 18px; }
         .strip { flex: none; width: 25%; min-width: 48px; display: flex; flex-direction: column; border-left: 1px solid rgba(255,255,255,0.12); }
         .strip button { flex: 1; appearance: none; -webkit-appearance: none; background: none; border: 0; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; --mdc-icon-size: 24px; padding: 0; }
         .strip button + button { border-top: 1px solid rgba(255,255,255,0.12); }
         .strip button:active { background: rgba(255,255,255,0.12); }
       </style>
       <ha-card>
-        <div class="tile ${m.kind}" role="${m.kind === "slider" ? "slider" : "button"}" tabindex="0">
+        <div class="tile ${m.kind}" role="${m.kind === "slider" ? "slider" : "button"}" tabindex="0"${m.kind === "select" ? ' aria-haspopup="listbox"' : ""}>
           ${m.kind === "slider" ? '<div class="fill"></div>' : ""}
-          <div class="content">
-            <div class="icon"></div>
-            <div class="text"><div class="name"></div><div class="state"></div></div>
-          </div>
+          ${
+            m.kind === "climate"
+              ? '<div class="content climate"><div class="head"><div class="icon"></div><div class="name"></div></div><div class="big"></div><div class="state"></div></div>'
+              : '<div class="content"><div class="icon"></div><div class="text"><div class="name"></div><div class="state"></div></div></div>'
+          }
+          ${m.kind === "select" ? '<ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>' : ""}
         </div>
-        ${m.strip ? '<div class="strip"><button type="button" class="up" aria-label="Open"><ha-icon icon="mdi:arrow-up"></ha-icon></button><button type="button" class="down" aria-label="Close"><ha-icon icon="mdi:arrow-down"></ha-icon></button></div>' : ""}
+        ${
+          m.strip === "cover"
+            ? '<div class="strip"><button type="button" class="up" aria-label="Open"><ha-icon icon="mdi:arrow-up"></ha-icon></button><button type="button" class="down" aria-label="Close"><ha-icon icon="mdi:arrow-down"></ha-icon></button></div>'
+            : m.strip
+            ? '<div class="strip"></div>'
+            : ""
+        }
       </ha-card>`;
     const root = this.shadowRoot;
     this._card = root.querySelector("ha-card");
@@ -287,14 +413,23 @@ class EntityControlCard extends HTMLElement {
     this._iconEl = root.querySelector(".icon");
     this._nameEl = root.querySelector(".name");
     this._stateEl = root.querySelector(".state");
+    this._bigEl = root.querySelector(".big");
+    this._strip = root.querySelector(".strip");
     this._bindTile();
-    if (m.strip) {
+    if (m.strip === "cover") {
       root.querySelector(".up").addEventListener("click", () => this._call("cover", "open_cover"));
       root.querySelector(".down").addEventListener("click", () => this._call("cover", "close_cover"));
     }
-    this._iconEl.hidden = cfg.show_icon === false;
-    this._stateEl.hidden = cfg.show_state === false;
+    this._iconHidden = cfg.show_icon === false || cfg.icon === "none";
+    this._nameHidden = cfg.name === "" || cfg.name === "none";
+    this._iconEl.hidden = this._iconHidden;
+    this._nameEl.hidden = this._nameHidden;
+    this._stateEl.hidden = cfg.show_state === false || cfg.secondary === "none";
+    const head = root.querySelector(".head");
+    if (head) head.hidden = this._iconHidden && this._nameHidden;
     this._icon = null;
+    this._stripSig = null;
+    this._buildStrip();
     this._update();
   }
 
@@ -308,6 +443,7 @@ class EntityControlCard extends HTMLElement {
     const on = ecIsOn(m.domain, stateObj);
     const unavailable = stateObj.state === "unavailable";
     this._card.classList.toggle("on", on && m.kind !== "slider");
+    if (m.domain === "climate" && m.kind === "climate") this._bigEl.textContent = unavailable ? "–" : ecDeg2(stateObj.attributes && stateObj.attributes.current_temperature);
     this._card.classList.toggle("unavailable", unavailable);
 
     const value = this._preview !== null ? this._preview : ecValue(m.domain, stateObj);
@@ -317,15 +453,23 @@ class EntityControlCard extends HTMLElement {
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
     }
     const own = cfg.color || ecEntityColor(stateObj);
-    const color = own || ecStateColor(m.domain, stateObj, true, "var(--primary-color)");
-    const iconColor = on ? color : ecStateColor(m.domain, stateObj, false, "currentColor");
+    /* A thermostat takes the color of what it is doing (heating, cooling), then its mode. */
+    let colorState = stateObj;
+    if (m.domain === "climate") {
+      const act = stateObj.attributes && stateObj.attributes.hvac_action;
+      colorState = { state: act === "heating" ? "heat" : act === "cooling" ? "cool" : stateObj.state, attributes: stateObj.attributes };
+    }
+    const color = own || ecStateColor(m.domain, colorState, true, "var(--primary-color)");
+    const iconColor = on ? color : ecStateColor(m.domain, colorState, false, "currentColor");
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);
 
-    this._nameEl.textContent = cfg.name === "" ? "" : ecName(cfg, this._hass, stateObj);
-    this._stateEl.textContent = this._stateText(stateObj, value, on);
+    this._nameEl.textContent = this._nameHidden ? "" : ecName(cfg, this._hass, stateObj);
+    const sec = cfg.secondary;
+    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : this._stateText(stateObj, value, on);
 
-    if (cfg.show_icon !== false) this._renderIcon(stateObj);
+    if (!this._iconHidden) this._renderIcon(stateObj);
+    this._updateStrip(stateObj);
     const animate = m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on";
     this._iconEl.classList.toggle("spin", animate);
     if (animate) {
@@ -339,17 +483,43 @@ class EntityControlCard extends HTMLElement {
     const m = this._mode;
     const base = this._hass.formatEntityState ? this._hass.formatEntityState(stateObj) : String(stateObj.state).replace(/^./, (c) => c.toUpperCase());
     if (stateObj.state === "unavailable") return base;
+    if (m.kind === "climate") return this._climateText(stateObj, base);
+    if (m.domain === "media_player") return this._mediaText(stateObj, base);
+    if (m.kind === "select") return this._pendingOption !== null ? this._pendingOption : stateObj.state;
     if (m.domain === "light" && on && m.kind === "slider") return `${Math.round(value)}%`;
     if (m.domain === "fan" && on && stateObj.attributes.percentage != null) return `${Math.round(stateObj.attributes.percentage)}%`;
     if (m.domain === "cover" && m.kind === "slider" && stateObj.attributes.current_position != null) return `${base} · ${Math.round(value)}%`;
     return base;
   }
 
+  _climateText(stateObj, base) {
+    const a = stateObj.attributes || {};
+    const sp = this._sp;
+    let target = null;
+    if (sp) target = sp.t != null ? ecDeg(sp.t) : `${ecDeg(sp.low)}–${ecDeg(sp.high)}`;
+    else if (a.temperature != null) target = ecDeg(a.temperature);
+    else if (a.target_temp_low != null && a.target_temp_high != null) target = `${ecDeg(a.target_temp_low)}–${ecDeg(a.target_temp_high)}`;
+    if (stateObj.state === "off") return base;
+    const action = a.hvac_action;
+    if ((action === "heating" || action === "cooling") && target) return `${ecCap(action)} to ${target}`;
+    const label = action && action !== "off" ? ecCap(action) : base;
+    return target ? `${label} · ${target}` : label;
+  }
+
+  _mediaText(stateObj, base) {
+    const a = stateObj.attributes || {};
+    if (EC_UNAVAILABLE.includes(stateObj.state)) return base;
+    let text = base;
+    if ((stateObj.state === "playing" || stateObj.state === "buffering") && a.media_title) text = a.media_artist ? `${a.media_title} · ${a.media_artist}` : a.media_title;
+    const vol = this._preview !== null ? this._preview : a.volume_level != null ? Math.round(Number(a.volume_level) * 100) : null;
+    return vol !== null ? `${text} · ${vol}%` : text;
+  }
+
   _renderIcon(stateObj) {
     const cfg = this._config;
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
     if (!this._icon) {
-      if (!cfg.icon && customElements.get("ha-state-icon")) {
+      if (!cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
         this._icon = document.createElement("ha-state-icon");
         this._icon.setAttribute("data-kind", "state");
       } else {
@@ -366,6 +536,291 @@ class EntityControlCard extends HTMLElement {
     }
   }
 
+  /* ----- the strip: setpoint, modes, switches or volume ----- */
+
+  _modeList(stateObj) {
+    const supported = (stateObj && stateObj.attributes && stateObj.attributes.hvac_modes) || [];
+    const wanted = this._mode.controls.modes;
+    return Array.isArray(wanted) ? wanted.filter((x) => supported.includes(x)) : supported.slice();
+  }
+
+  _switchList() {
+    const list = this._mode.controls.entities || [];
+    return list.map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e && e.entity);
+  }
+
+  _buildStrip() {
+    const strip = this._strip;
+    const m = this._mode;
+    if (!strip || m.strip === "cover") return;
+    const st = this._stateObj();
+    let items = [];
+    if (m.strip === "setpoint") {
+      items = [
+        { key: "plus", icon: "mdi:plus", label: "Warmer", fn: () => this._nudge(1) },
+        { key: "minus", icon: "mdi:minus", label: "Cooler", fn: () => this._nudge(-1) },
+      ];
+    } else if (m.strip === "volume") {
+      items = [
+        { key: "plus", icon: "mdi:plus", label: "Volume up", fn: () => this._volume(1) },
+        { key: "minus", icon: "mdi:minus", label: "Volume down", fn: () => this._volume(-1) },
+      ];
+    } else if (m.strip === "modes") {
+      items = this._modeList(st).map((mode) => ({
+        key: `mode-${mode}`,
+        mode,
+        icon: EC_MODE_ICONS[mode] || "mdi:thermostat",
+        label: ecCap(mode),
+        fn: () => this._call("climate", "set_hvac_mode", { hvac_mode: mode }),
+      }));
+    } else if (m.strip === "switches") {
+      items = this._switchList().map((e) => {
+        const target = this._hass && this._hass.states && this._hass.states[e.entity];
+        return {
+          key: `switch-${e.entity}`,
+          entity: e.entity,
+          icon: e.icon,
+          label: e.name || (target && target.attributes && target.attributes.friendly_name) || e.entity,
+          fn: () => this._hass.callService("homeassistant", "toggle", { entity_id: e.entity }),
+        };
+      });
+    }
+    strip.textContent = "";
+    strip.classList.toggle("cols2", items.length > 3);
+    strip.hidden = items.length === 0;
+    for (const it of items) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.key = it.key;
+      b.setAttribute("aria-label", it.label);
+      b.title = it.label;
+      const useState = it.entity && !it.icon && customElements.get("ha-state-icon");
+      const icon = document.createElement(useState ? "ha-state-icon" : "ha-icon");
+      if (!useState) icon.setAttribute("icon", it.icon || EC_MODE_ICONS[it.mode] || "mdi:flash");
+      b.appendChild(icon);
+      b.addEventListener("click", it.fn);
+      strip.appendChild(b);
+      it.el = b;
+      it.iconEl = icon;
+    }
+    this._items = items;
+    this._stripSig = m.strip === "modes" ? this._modeList(st).join(",") : null;
+  }
+
+  _updateStrip(stateObj) {
+    const m = this._mode;
+    if (!this._strip || !m.strip || m.strip === "cover") return;
+    if (m.strip === "modes" && this._modeList(stateObj).join(",") !== this._stripSig) this._buildStrip();
+    const a = stateObj.attributes || {};
+    const dead = EC_UNAVAILABLE.includes(stateObj.state);
+    for (const it of this._items || []) {
+      let disabled = false;
+      let active = false;
+      if (m.strip === "setpoint") disabled = dead || (a.temperature == null && !(a.target_temp_low != null && a.target_temp_high != null) && !this._sp);
+      else if (m.strip === "volume") disabled = dead || (a.volume_level == null && !ecHasVolumeStep(stateObj));
+      else if (m.strip === "modes") {
+        disabled = stateObj.state === "unavailable";
+        active = stateObj.state === it.mode;
+      } else if (m.strip === "switches") {
+        const target = this._hass.states[it.entity];
+        disabled = !target || target.state === "unavailable";
+        active = Boolean(target) && target.state === "on";
+        if (it.iconEl && it.iconEl.tagName === "HA-STATE-ICON" && target) {
+          it.iconEl.hass = this._hass;
+          it.iconEl.stateObj = target;
+        }
+      }
+      it.el.classList.toggle("disabled", disabled);
+      it.el.classList.toggle("active", active);
+      if (m.strip === "modes" || m.strip === "switches") it.el.setAttribute("aria-pressed", String(active));
+    }
+  }
+
+  _stepSize(stateObj) {
+    const own = Number(this._mode.controls.step);
+    if (own > 0) return own;
+    const fromEntity = Number(stateObj.attributes && stateObj.attributes.target_temp_step);
+    if (fromEntity > 0) return fromEntity;
+    const unit = this._hass && this._hass.config && this._hass.config.unit_system && this._hass.config.unit_system.temperature;
+    return unit === "°C" ? 0.5 : 1;
+  }
+
+  /* Taps on + and - add up; the service is called once the taps stop. */
+  _nudge(dir) {
+    const st = this._stateObj();
+    if (!st || EC_UNAVAILABLE.includes(st.state)) return;
+    const a = st.attributes || {};
+    const step = this._stepSize(st);
+    const num = (v, fallback) => (v === undefined || v === null || Number.isNaN(Number(v)) ? fallback : Number(v));
+    const min = num(a.min_temp, -Infinity);
+    const max = num(a.max_temp, Infinity);
+    const round = (v) => Number(v.toFixed(2));
+    const sp = this._sp;
+    if ((sp && sp.t != null) || a.temperature != null) {
+      const base = sp && sp.t != null ? sp.t : Number(a.temperature);
+      this._sp = { t: Math.min(max, Math.max(min, round(base + dir * step))) };
+    } else if ((a.target_temp_low != null && a.target_temp_high != null) || (sp && sp.low != null)) {
+      /* A heat/cool range moves as a whole. */
+      const low = sp && sp.low != null ? sp.low : Number(a.target_temp_low);
+      const high = sp && sp.high != null ? sp.high : Number(a.target_temp_high);
+      const shift = dir > 0 ? Math.min(dir * step, max - high) : Math.max(dir * step, min - low);
+      this._sp = { low: round(low + shift), high: round(high + shift) };
+    } else return;
+    this._update();
+    clearTimeout(this._spTimer);
+    this._spTimer = setTimeout(() => this._commitSetpoint(), EC_SETPOINT_DELAY);
+  }
+
+  _commitSetpoint() {
+    const sp = this._sp;
+    if (!sp) return;
+    if (sp.t != null) this._call("climate", "set_temperature", { temperature: sp.t });
+    else this._call("climate", "set_temperature", { target_temp_low: sp.low, target_temp_high: sp.high });
+    clearTimeout(this._spTimer);
+    this._spTimer = setTimeout(() => {
+      this._sp = null;
+      this._update();
+    }, EC_PREVIEW_HOLD);
+  }
+
+  _volume(dir) {
+    const st = this._stateObj();
+    if (!st || EC_UNAVAILABLE.includes(st.state)) return;
+    const a = st.attributes || {};
+    const own = Number(this._mode.controls.step);
+    const step = own > 0 ? own : 5;
+    if (a.volume_level != null) {
+      const base = this._preview !== null ? this._preview : Math.round(Number(a.volume_level) * 100);
+      const v = Math.max(0, Math.min(100, base + dir * step));
+      clearTimeout(this._previewTimer);
+      this._preview = v;
+      this._update();
+      clearTimeout(this._volTimer);
+      this._volTimer = setTimeout(() => this._commit(v), EC_VOLUME_DELAY);
+    } else if (ecHasVolumeStep(st)) this._call("media_player", dir > 0 ? "volume_up" : "volume_down");
+  }
+
+  /* ----- the scene list (input_select, select) ----- */
+
+  _openList() {
+    const st = this._stateObj();
+    const options = (st && st.attributes && st.attributes.options) || [];
+    if (!options.length) return;
+    this._closeList();
+    const pop = document.createElement("div");
+    pop.className = "list";
+    pop.setAttribute("role", "listbox");
+    pop.setAttribute("popover", "manual");
+    const current = this._pendingOption !== null ? this._pendingOption : st.state;
+    for (const opt of options) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "option");
+      b.dataset.option = opt;
+      const label = document.createElement("span");
+      label.textContent = opt;
+      b.appendChild(label);
+      if (opt === current) {
+        b.classList.add("sel");
+        b.setAttribute("aria-selected", "true");
+        const tick = document.createElement("ha-icon");
+        tick.setAttribute("icon", "mdi:check");
+        b.appendChild(tick);
+      }
+      b.addEventListener("click", () => this._pick(opt));
+      pop.appendChild(b);
+    }
+    pop.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const all = [...pop.querySelectorAll("button")];
+      const i = all.indexOf(this.shadowRoot.activeElement);
+      const next = all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length];
+      if (next) next.focus();
+    });
+    pop.addEventListener("toggle", (e) => {
+      if (e.newState === "closed" && this._list === pop) this._closeList();
+    });
+    /* A manual popover (top layer, so no scroller or card clips it); closing is ours: a press outside or Escape. */
+    this._outside = (e) => {
+      if (this._list && !e.composedPath().includes(this._list) && !e.composedPath().includes(this._tile)) this._closeList();
+    };
+    this._escape = (e) => {
+      if (e.key === "Escape" && this._list) this._closeList();
+    };
+    document.addEventListener("pointerdown", this._outside, true);
+    document.addEventListener("keydown", this._escape, true);
+    this.shadowRoot.appendChild(pop);
+    this._list = pop;
+    this._placeList(pop, options.length);
+    if (pop.showPopover) {
+      try {
+        pop.showPopover();
+      } catch (err) {
+        /* stays a fixed-position list */
+      }
+    }
+    const sel = pop.querySelector(".sel") || pop.querySelector("button");
+    if (sel) sel.focus({ preventScroll: true });
+    this._tile.setAttribute("aria-expanded", "true");
+  }
+
+  /* Opens below the tile, or above it when there is more room there (a tile at the bottom edge). */
+  _placeList(pop, count) {
+    const r = this._card.getBoundingClientRect();
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const margin = 8;
+    const gap = 6;
+    const want = Math.min(count * 40 + 12, 360);
+    const below = vh - r.bottom - gap - margin;
+    const above = r.top - gap - margin;
+    const down = below >= want || below >= above;
+    const room = Math.max(96, down ? below : above);
+    const width = Math.min(Math.max(r.width, 180), vw - 2 * margin);
+    pop.style.width = `${width}px`;
+    pop.style.maxHeight = `${Math.min(want, room)}px`;
+    pop.style.left = `${Math.max(margin, Math.min(r.left, vw - width - margin))}px`;
+    if (down) {
+      pop.style.top = `${r.bottom + gap}px`;
+      pop.style.bottom = "auto";
+    } else {
+      pop.style.bottom = `${vh - r.top + gap}px`;
+      pop.style.top = "auto";
+    }
+    pop.dataset.direction = down ? "down" : "up";
+  }
+
+  _closeList() {
+    if (this._outside) document.removeEventListener("pointerdown", this._outside, true);
+    if (this._escape) document.removeEventListener("keydown", this._escape, true);
+    this._outside = null;
+    this._escape = null;
+    const pop = this._list;
+    this._list = null;
+    if (!pop) return;
+    try {
+      if (pop.matches && pop.matches(":popover-open")) pop.hidePopover();
+    } catch (err) {
+      /* already closed */
+    }
+    pop.remove();
+    if (this._tile) this._tile.setAttribute("aria-expanded", "false");
+  }
+
+  _pick(option) {
+    const d = this._mode.domain;
+    this._call(d, "select_option", { option });
+    this._pendingOption = option;
+    clearTimeout(this._pendingTimer);
+    this._pendingTimer = setTimeout(() => {
+      this._pendingOption = null;
+      this._update();
+    }, EC_PREVIEW_HOLD);
+    this._closeList();
+    this._update();
+  }
+
   /* ----- actions ----- */
 
   _call(domain, service, data) {
@@ -375,6 +830,8 @@ class EntityControlCard extends HTMLElement {
   _toggle() {
     const d = this._mode.domain;
     if (d === "cover") this._call("cover", "toggle");
+    else if (d === "media_player") this._call("media_player", this._config.toggle_target === "power" ? "toggle" : "media_play_pause");
+    else if (this._mode.kind === "select") this._openList();
     else this._call("homeassistant", "toggle");
   }
 
@@ -388,19 +845,19 @@ class EntityControlCard extends HTMLElement {
     else if (d === "fan") {
       if (v <= 0) this._call("fan", "turn_off");
       else this._call("fan", "set_percentage", { percentage: v });
-    }
+    } else if (d === "media_player") this._call("media_player", "volume_set", { volume_level: v / 100 });
     this._preview = v;
     clearTimeout(this._previewTimer);
     /* Keep showing the chosen value until the state catches up (or a short while). */
     this._previewTimer = setTimeout(() => {
       this._preview = null;
       this._update();
-    }, 1500);
+    }, EC_PREVIEW_HOLD);
   }
 
   _action(which) {
     const cfg = this._config;
-    const action = which === "tap" ? cfg.tap_action || { action: "toggle" } : cfg.hold_action || { action: "none" };
+    const action = which === "tap" ? cfg.tap_action || ecDefaultTap(this._mode.domain) : cfg.hold_action || { action: "none" };
     const name = action.action || "none";
     if (name === "none") return;
     if (name === "toggle" && which === "tap") {
@@ -411,7 +868,7 @@ class EntityControlCard extends HTMLElement {
       new CustomEvent("hass-action", {
         bubbles: true,
         composed: true,
-        detail: { config: { entity: cfg.entity, tap_action: cfg.tap_action, hold_action: cfg.hold_action }, action: which },
+        detail: { config: { entity: cfg.entity, tap_action: which === "tap" ? action : cfg.tap_action, hold_action: cfg.hold_action }, action: which },
       })
     );
   }
@@ -431,7 +888,7 @@ class EntityControlCard extends HTMLElement {
   _down(e) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (this._stateObj() && this._stateObj().state === "unavailable") return;
-    this._g = { x: e.clientX, y: e.clientY, dragging: false, hold: false, moved: false, id: e.pointerId };
+    this._g = { x: e.clientX, y: e.clientY, dragging: false, hold: false, moved: false, id: e.pointerId, wasOpen: Boolean(this._list) };
     clearTimeout(this._holdTimer);
     const hold = this._config.hold_action;
     if (hold && hold.action && hold.action !== "none") {
@@ -480,7 +937,11 @@ class EntityControlCard extends HTMLElement {
       this._commit(this._valueAt(e.clientX));
       return;
     }
-    if (!g.moved && !g.hold) this._action("tap");
+    if (!g.moved && !g.hold) {
+      /* A press on the tile while its list is open closes the list instead of reopening it. */
+      if (g.wasOpen) this._closeList();
+      else this._action("tap");
+    }
   }
 
   _cancel() {
@@ -502,7 +963,8 @@ class EntityControlCard extends HTMLElement {
   _key(e) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      this._action("tap");
+      if (this._list) this._closeList();
+      else this._action("tap");
     } else if (this._mode.kind === "slider" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       const stateObj = this._stateObj();
@@ -532,11 +994,24 @@ const EC_LABELS = {
   color: "Color",
   tap_action: "Tap action",
   hold_action: "Hold action",
+  secondary: "Secondary text",
+  controls: "Controls",
+  type: "Control kind",
+  step: "Step",
+  modes: "Modes",
+  entities: "Switches",
+  toggle_target: "Tap toggles",
 };
+
+const EC_CONTROL_LABELS = { setpoint: "Setpoint + and -", modes: "Mode buttons", switches: "Switch buttons", volume: "Volume + and -", none: "None" };
 
 const EC_HELPERS = {
   icon_animation: "Fan only.",
-  show_controls: "Cover only. The strip at the end with full open and full close.",
+  show_controls: "Cover, thermostat and media player. The strip at the end. When off, nothing from Controls shows.",
+  secondary: "auto, none, or any text. Auto shows the state.",
+  step: "Degrees for the setpoint, percent for the volume. Empty uses the thermostat's own step (volume: 5).",
+  modes: "Leave empty for every mode the thermostat supports.",
+  toggle_target: "Media player only: play and pause, or power.",
   control_type: "Auto picks a slider for dimmable lights, covers with position and fans with speed, a toggle for everything else. A slider needs that support, otherwise the card stays a toggle.",
   height: "A number (pixels) or any CSS length.",
   color: "Any CSS color. Defaults to the light's own color or the theme's active color.",
@@ -567,6 +1042,23 @@ class EntityControlCardEditor extends HTMLElement {
     return ecDomain(this._config.entity);
   }
 
+  _hvacModes() {
+    const st = this._hass && this._hass.states && this._hass.states[this._config.entity];
+    return (st && st.attributes && st.attributes.hvac_modes) || ["off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"];
+  }
+
+  _controlsSchema(data) {
+    const d = this._domain();
+    const types = EC_CONTROL_TYPES[d];
+    const c = data.controls && typeof data.controls === "object" ? data.controls : {};
+    const eff = c.type || (d === "climate" ? "setpoint" : "volume");
+    const sub = [{ name: "type", selector: { select: { mode: "dropdown", options: types.map((t) => ({ value: t, label: EC_CONTROL_LABELS[t] })) } } }];
+    if (eff === "setpoint" || eff === "volume") sub.push({ name: "step", selector: { number: { min: 0.1, max: 20, step: 0.1, mode: "box" } } });
+    if (eff === "modes") sub.push({ name: "modes", selector: { select: { multiple: true, mode: "list", options: this._hvacModes().map((m) => ({ value: m, label: ecCap(m) })) } } });
+    if (eff === "switches") sub.push({ name: "entities", selector: { entity: { multiple: true, domain: ["switch", "light", "input_boolean", "fan"] } } });
+    return { type: "expandable", name: "controls", title: "Controls", icon: "mdi:tune", schema: sub };
+  }
+
   _schema(data) {
     const d = this._domain();
     const features = [
@@ -574,25 +1066,38 @@ class EntityControlCardEditor extends HTMLElement {
       { name: "show_state", selector: { boolean: {} } },
     ];
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });
-    if (d === "cover") features.push({ name: "show_controls", selector: { boolean: {} } });
+    if (d === "cover" || d === "climate" || d === "media_player") features.push({ name: "show_controls", selector: { boolean: {} } });
+    if (d === "media_player") {
+      features.push({
+        name: "toggle_target",
+        selector: { select: { mode: "dropdown", options: [{ value: "playback", label: "Play and pause" }, { value: "power", label: "Power" }] } },
+      });
+    }
+    const typed = !["climate", "input_select", "select"].includes(d);
     /* Nameless expandable groups write their fields straight into the top-level data. */
     return [
-      { name: "entity", required: true, selector: { entity: { domain: ["light", "fan", "switch", "cover", "input_boolean"] } } },
+      { name: "entity", required: true, selector: { entity: { domain: ["light", "fan", "switch", "cover", "input_boolean", "climate", "media_player", "input_select", "select"] } } },
       { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } },
       { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
-      {
-        name: "control_type",
-        selector: {
-          select: {
-            mode: "dropdown",
-            options: [
-              { value: "auto", label: "Auto" },
-              { value: "toggle", label: "Toggle" },
-              { value: "slider", label: "Slider" },
-            ],
-          },
-        },
-      },
+      { name: "secondary", selector: { text: {} } },
+      ...(typed
+        ? [
+            {
+              name: "control_type",
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  options: [
+                    { value: "auto", label: "Auto" },
+                    { value: "toggle", label: d === "media_player" ? "Volume buttons" : "Toggle" },
+                    { value: "slider", label: d === "media_player" ? "Volume slider" : "Slider" },
+                  ],
+                },
+              },
+            },
+          ]
+        : []),
+      ...(EC_CONTROL_TYPES[d] ? [this._controlsSchema(data)] : []),
       { type: "expandable", title: "Features", icon: "mdi:tune-variant", schema: features },
       {
         type: "expandable",
@@ -637,7 +1142,12 @@ class EntityControlCardEditor extends HTMLElement {
       if (data[key] === undefined || data[key] === null) data[key] = EC_DEFAULTS[key];
     }
     if (!data.hold_action) data.hold_action = { action: "none" };
-    if (!data.tap_action) data.tap_action = { action: "toggle" };
+    if (!data.tap_action) data.tap_action = ecDefaultTap(this._domain());
+    if (EC_CONTROL_TYPES[this._domain()]) {
+      const raw = data.controls;
+      const dflt = this._domain() === "climate" ? "setpoint" : "volume";
+      data.controls = raw === "none" ? { type: "none" } : raw && typeof raw === "object" ? { ...raw, type: raw.type || dflt } : { type: dflt };
+    }
     this._form.data = data;
     this._form.schema = this._schema(data);
   }
@@ -647,10 +1157,24 @@ class EntityControlCardEditor extends HTMLElement {
     const value = ev.detail && ev.detail.value;
     if (!value) return;
     const out = { type: this._config.type || "custom:entity-control-card" };
+    const d = ecDomain(value.entity);
+    const dflt = d === "climate" ? "setpoint" : "volume";
+    const defaultTap = ecDefaultTap(d).action;
     for (const [key, v] of Object.entries(value)) {
       if (v === undefined || v === null || v === "") continue;
       if (EC_DEFAULTS[key] !== undefined && v === EC_DEFAULTS[key]) continue;
-      if (key === "tap_action" && v && v.action === "toggle" && Object.keys(v).length === 1) continue;
+      if (key === "controls") {
+        if (!EC_CONTROL_TYPES[d] || typeof v !== "object") continue;
+        const kind = v.type || dflt;
+        const keep = { setpoint: ["step"], volume: ["step"], modes: ["modes"], switches: ["entities"], none: [] }[kind] || [];
+        const cleaned = {};
+        if (kind !== dflt) cleaned.type = kind;
+        for (const k of keep) if (v[k] !== undefined && v[k] !== null && v[k] !== "" && !(Array.isArray(v[k]) && !v[k].length)) cleaned[k] = v[k];
+        if (Object.keys(cleaned).length) out.controls = { type: kind, ...cleaned };
+        continue;
+      }
+      if (key === "toggle_target" && (d !== "media_player" || v === "playback")) continue;
+      if (key === "tap_action" && v && v.action === defaultTap && Object.keys(v).length === 1) continue;
       if (key === "hold_action" && v && v.action === "none" && Object.keys(v).length === 1) continue;
       out[key] = v;
     }
@@ -667,7 +1191,7 @@ if (!window.customCards.some((c) => c.type === "entity-control-card")) {
   window.customCards.push({
     type: "entity-control-card",
     name: "Entity Control Card",
-    description: "One tile for lights, fans, switches and covers: slider, toggle or cover strip, chosen by the entity's domain.",
+    description: "One tile for lights, fans, switches, covers, thermostats, media players and scene selectors, chosen by the entity's domain.",
     documentationURL: "https://github.com/wmandra/lovelace-entity-control-card",
   });
 }

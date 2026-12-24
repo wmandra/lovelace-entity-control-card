@@ -25,8 +25,16 @@
     "cover.pos": { state: "open", attributes: { friendly_name: "Shade", current_position: 100, supported_features: 15 } },
     "cover.nopos": { state: "closed", attributes: { friendly_name: "Gate", supported_features: 3 } },
     "light.gone": { state: "unavailable", attributes: { friendly_name: "Gone" } },
+    "climate.heat": { state: "heat", attributes: { friendly_name: "Thermostat", current_temperature: 72, temperature: 70, hvac_action: "heating", hvac_modes: ["off", "heat", "cool", "heat_cool"], min_temp: 50, max_temp: 72, target_temp_step: 1 } },
+    "climate.off": { state: "off", attributes: { friendly_name: "Bedroom", current_temperature: 68, temperature: 68, hvac_modes: ["off", "heat"] } },
+    "climate.dual": { state: "heat_cool", attributes: { friendly_name: "Basement", current_temperature: 71, target_temp_low: 68, target_temp_high: 74, hvac_action: "idle", hvac_modes: ["heat_cool", "off"], min_temp: 50, max_temp: 90 } },
+    "media_player.tv": { state: "playing", attributes: { friendly_name: "Theater", volume_level: 0.38, media_title: "Take Five", media_artist: "Dave Brubeck", supported_features: 1028 } },
+    "media_player.off": { state: "off", attributes: { friendly_name: "Kitchen speaker", supported_features: 4 } },
+    "input_select.scene": { state: "Movie night", attributes: { friendly_name: "Living Room scene", options: ["Bright", "Movie night", "Relax", "Off"] } },
+    "switch.rain": { state: "on", attributes: { friendly_name: "Rain head" } },
+    "switch.main": { state: "off", attributes: { friendly_name: "Main head" } },
   };
-  window.makeHass = () => ({ states: window.states, callService: (d, s, data) => window.calls.push([d, s, data]) });
+  window.makeHass = () => ({ config: { unit_system: { temperature: "°F" } }, states: window.states, callService: (d, s, data) => window.calls.push([d, s, data]) });
   window.makeCard = async (config, wide) => {
     const host = document.getElementById("host");
     host.innerHTML = "";
