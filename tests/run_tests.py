@@ -204,12 +204,6 @@ def run():
         make("fan.one", icon_animation=False)
         check("animation can be turned off", not js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
 
-        # 7a. The old option names still work.
-        make("fan.one", animate=False)
-        check("old 'animate' still turns the spin off", not js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
-        make("cover.pos", end_buttons=False)
-        check("old 'end_buttons' still hides the strip", js(f"!{sr}.querySelector('.strip, .end, .ends') || {sr}.querySelector('.strip, .end, .ends').hidden"))
-
         # 7b. Fan slider snaps to percentage_step
         make("fan.one", wide=True)
         b = box(".tile")
@@ -286,16 +280,16 @@ def run():
         out = js("window.__out")
         check("editor stores only changed options", out == {"type": "custom:entity-control-card", "entity": "cover.pos", "show_state": False, "show_controls": False}, out)
 
-        # 11b. Editor: groups, control type always offered, old names migrate.
-        js("""() => { const e = document.createElement('entity-control-card-editor'); e.setConfig({type: 'custom:entity-control-card', entity: 'switch.one', animate: false, end_buttons: false}); document.body.appendChild(e); window.__ed2 = e; window.__out2 = null; e.addEventListener('config-changed', ev => window.__out2 = ev.detail.config); }""")
+        # 11b. Editor: groups, control type always offered, 
+        js("""() => { const e = document.createElement('entity-control-card-editor'); e.setConfig({type: 'custom:entity-control-card', entity: 'switch.one', icon_animation: false, show_controls: false}); document.body.appendChild(e); window.__ed2 = e; window.__out2 = null; e.addEventListener('config-changed', ev => window.__out2 = ev.detail.config); }""")
         top = js("window.__ed2._form.schema.map(g => g.title || g.name)")
         check("editor groups: Features, Appearance, Interactions", top == ["entity", "name", "icon", "control_type", "Features", "Appearance", "Interactions"], top)
         check("editor groups start collapsed", js("window.__ed2._form.schema.filter(g => g.schema).every(g => !g.expanded)"))
         d2 = js("window.__ed2._form.data")
-        check("old names show under the new ones", d2["icon_animation"] is False and d2["show_controls"] is False and "animate" not in d2 and "end_buttons" not in d2, d2)
+        check("the saved options show in the form", d2["icon_animation"] is False and d2["show_controls"] is False, d2)
         js("window.__ed2._form.dispatchEvent(new CustomEvent('value-changed', {detail: {value: {...window.__ed2._form.data, show_state: false}}}))")
         o2 = js("window.__out2")
-        check("saving moves the old names to the new ones", "animate" not in o2 and "end_buttons" not in o2 and o2.get("icon_animation") is False and o2.get("show_controls") is False, o2)
+        check("saving keeps the options", o2.get("icon_animation") is False and o2.get("show_controls") is False, o2)
 
         browser.close()
     server.shutdown()

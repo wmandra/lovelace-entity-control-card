@@ -62,9 +62,7 @@ function ecResolve(config, stateObj) {
   else if (wanted === "auto" && (domain === "light" || domain === "cover" || domain === "fan")) {
     kind = ecSliderSupported(domain, stateObj) ? "slider" : "toggle";
   }
-  /* end_buttons is the old name of show_controls. */
-  const shown = config.show_controls !== undefined ? config.show_controls : config.end_buttons;
-  const strip = domain === "cover" && shown !== false && shown !== "false";
+  const strip = domain === "cover" && config.show_controls !== false;
   return { domain, kind, strip };
 }
 
@@ -328,8 +326,7 @@ class EntityControlCard extends HTMLElement {
     this._stateEl.textContent = this._stateText(stateObj, value, on);
 
     if (cfg.show_icon !== false) this._renderIcon(stateObj);
-    const spin = cfg.icon_animation !== undefined ? cfg.icon_animation : cfg.animate; /* animate is the old name */
-    const animate = m.domain === "fan" && spin !== false && stateObj.state === "on";
+    const animate = m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on";
     this._iconEl.classList.toggle("spin", animate);
     if (animate) {
       const pct = Number(stateObj.attributes && stateObj.attributes.percentage);
@@ -639,13 +636,6 @@ class EntityControlCardEditor extends HTMLElement {
     for (const key of Object.keys(EC_DEFAULTS)) {
       if (data[key] === undefined || data[key] === null) data[key] = EC_DEFAULTS[key];
     }
-    /* Old names: animate -> icon_animation, end_buttons -> show_controls. */
-    if (this._config.icon_animation === undefined && this._config.animate !== undefined) data.icon_animation = this._config.animate;
-    if (this._config.show_controls === undefined && this._config.end_buttons !== undefined) {
-      data.show_controls = this._config.end_buttons !== false && this._config.end_buttons !== "false";
-    }
-    delete data.animate;
-    delete data.end_buttons;
     if (!data.hold_action) data.hold_action = { action: "none" };
     if (!data.tap_action) data.tap_action = { action: "toggle" };
     this._form.data = data;
@@ -659,7 +649,6 @@ class EntityControlCardEditor extends HTMLElement {
     const out = { type: this._config.type || "custom:entity-control-card" };
     for (const [key, v] of Object.entries(value)) {
       if (v === undefined || v === null || v === "") continue;
-      if (key === "animate" || key === "end_buttons") continue;
       if (EC_DEFAULTS[key] !== undefined && v === EC_DEFAULTS[key]) continue;
       if (key === "tap_action" && v && v.action === "toggle" && Object.keys(v).length === 1) continue;
       if (key === "hold_action" && v && v.action === "none" && Object.keys(v).length === 1) continue;
