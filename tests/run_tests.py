@@ -191,7 +191,7 @@ def run():
         page.mouse.up()
         calls = js("window.calls")
         check("cover drag sets the position", calls and calls[-1][1] == "set_cover_position" and 25 <= calls[-1][2]["position"] <= 35, calls)
-        make("cover.pos", end_buttons=False)
+        make("cover.pos", show_controls=False)
         check("end strip can be hidden", js(f"{sr}.querySelector('.strip') === null"))
         make("light.dim")
         check("no strip on lights", js(f"{sr}.querySelector('.strip') === null"))
@@ -201,8 +201,14 @@ def run():
         check("fan icon spins while on", js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
         d1 = js(f"{sr}.querySelector('.icon').style.getPropertyValue('--ec-spin')")
         check("spin speed follows the percentage", d1 == "0.943s", d1)
-        make("fan.one", animate=False)
+        make("fan.one", icon_animation=False)
         check("animation can be turned off", not js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
+
+        # 7a. The old option names still work.
+        make("fan.one", animate=False)
+        check("old 'animate' still turns the spin off", not js(f"{sr}.querySelector('.icon').classList.contains('spin')"))
+        make("cover.pos", end_buttons=False)
+        check("old 'end_buttons' still hides the strip", js(f"!{sr}.querySelector('.strip, .end, .ends') || {sr}.querySelector('.strip, .end, .ends').hidden"))
 
         # 7b. Fan slider snaps to percentage_step
         make("fan.one", wide=True)
@@ -272,13 +278,23 @@ def run():
 
         # 11. Editor
         js("""() => { const e = document.createElement('entity-control-card-editor'); e.setConfig({type: 'custom:entity-control-card', entity: 'cover.pos'}); document.body.appendChild(e); window.__ed = e; window.__out = null; e.addEventListener('config-changed', ev => window.__out = ev.detail.config); }""")
-        names = js("window.__ed._form.schema.map(s => s.name)")
-        check("editor shows cover options for a cover", "end_buttons" in names and "animate" not in names, names)
+        names = js("window.__ed._form.schema.flatMap(g => g.schema ? g.schema.map(s => s.name) : [g.name])")
+        check("editor shows cover options for a cover", "show_controls" in names and "icon_animation" not in names, names)
         data = js("window.__ed._form.data")
         check("editor shows defaults", data["control_type"] == "auto" and data["height"] == "100px" and data["show_state"] is True, data)
-        js("window.__ed._form.dispatchEvent(new CustomEvent('value-changed', {detail: {value: {entity: 'cover.pos', control_type: 'auto', height: '100px', show_state: false, show_icon: true, end_buttons: 'false', tap_action: {action: 'toggle'}, hold_action: {action: 'none'}}}}))")
+        js("window.__ed._form.dispatchEvent(new CustomEvent('value-changed', {detail: {value: {entity: 'cover.pos', control_type: 'auto', height: '100px', show_state: false, show_icon: true, show_controls: false, tap_action: {action: 'toggle'}, hold_action: {action: 'none'}}}}))")
         out = js("window.__out")
-        check("editor stores only changed options", out == {"type": "custom:entity-control-card", "entity": "cover.pos", "show_state": False, "end_buttons": False}, out)
+        check("editor stores only changed options", out == {"type": "custom:entity-control-card", "entity": "cover.pos", "show_state": False, "show_controls": False}, out)
+
+        # 11b. Editor: groups, control type always offered, old names migrate.
+        js("""() => { const e = document.createElement('entity-control-card-editor'); e.setConfig({type: 'custom:entity-control-card', entity: 'switch.one', animate: false, end_buttons: false}); document.body.appendChild(e); window.__ed2 = e; window.__out2 = null; e.addEventListener('config-changed', ev => window.__out2 = ev.detail.config); }""")
+        top = js("window.__ed2._form.schema.map(g => g.title || g.name)")
+        check("editor groups: Features, Appearance, Interactions", top == ["entity", "name", "icon", "control_type", "Features", "Appearance", "Interactions"], top)
+        d2 = js("window.__ed2._form.data")
+        check("old names show under the new ones", d2["icon_animation"] is False and d2["show_controls"] is False and "animate" not in d2 and "end_buttons" not in d2, d2)
+        js("window.__ed2._form.dispatchEvent(new CustomEvent('value-changed', {detail: {value: {...window.__ed2._form.data, show_state: false}}}))")
+        o2 = js("window.__out2")
+        check("saving moves the old names to the new ones", "animate" not in o2 and "end_buttons" not in o2 and o2.get("icon_animation") is False and o2.get("show_controls") is False, o2)
 
         browser.close()
     server.shutdown()

@@ -39,8 +39,8 @@ hold_action:
 | `icon` | entity icon | Any icon. |
 | `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. |
 | `show_icon`, `show_state` | `true` | |
-| `animate` | `true` | Fan only. Spin the icon while on. |
-| `end_buttons` | `auto` | Cover only. `false` hides the end strip. |
+| `icon_animation` | `true` | Fan only. Spin the icon while on. (Old name: `animate`, still works.) |
+| `show_controls` | `true` | Cover only. `false` hides the end strip with full open and full close. (Old name: `end_buttons`, still works.) |
 | `height` | `100px` | A number (pixels) or any CSS length. |
 | `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
