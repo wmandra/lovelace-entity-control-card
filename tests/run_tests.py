@@ -623,7 +623,7 @@ def run():
         check("state_entity on a slider: the slider stays, the look follows the state entity", "slider" in r["kind"] and r["fillOff"], r)
         make("input_select.scene", state_entity="light.dim")
         r = probe()
-        check("state_entity on a select tile: it looks on from the light, shows the light's state and gets a fill", r["on"] and r["state"] == "On" and r["fillOff"] is False and "select" in r["kind"], r)
+        check("state_entity on a select tile: it looks on from the light, keeps the selected option as its second line and gets a fill", r["on"] and r["state"] == "Movie night" and r["fillOff"] is False and "select" in r["kind"], r)
         make("input_select.scene", state_entity="light.plain")
         check("state_entity on a select tile: off when the light is off", not probe()["on"] and probe()["fillOff"] is True, probe())
         make("input_select.scene")

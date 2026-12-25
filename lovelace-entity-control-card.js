@@ -525,7 +525,7 @@ class EntityControlCard extends HTMLElement {
 
     this._nameEl.textContent = this._nameHidden ? "" : ecName(cfg, this._hass, stateObj);
     const sec = cfg.secondary;
-    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : src ? srcText : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
+    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : src && m.kind !== "select" ? srcText : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
 
     if (!this._iconHidden) this._renderIcon(stateObj);
     this._updateStrip(stateObj);
