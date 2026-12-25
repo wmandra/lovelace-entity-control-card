@@ -47,6 +47,7 @@ hold_action:
 | `secondary` | `auto` | The second line: `auto` (the state, or for a thermostat the action and setpoint), `none`, or any text. `show_state: false` still works and means `none`. |
 | `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. |
 | `show_icon`, `show_state` | `true` | |
+| `disable_state_style` | `false` | When `true` the tile always looks inactive: no fill, plain icon color and no spinning, whatever the state. The second line still shows the real state. |
 | `icon_animation` | `true` | Fan only. Spin the icon while on. |
 | `show_controls` | `true` | Cover, thermostat and media player. `false` hides the end strip, and nothing from `controls` shows even when it is set. On a media player with `control_type: slider` it makes the tile a plain tile. |
 | `controls` | by entity | Thermostat and media player. `none`, or a block: `type` and its options (below). Thermostat default `setpoint`, media player default `volume`. |

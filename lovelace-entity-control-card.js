@@ -445,7 +445,9 @@ class EntityControlCard extends HTMLElement {
     if (!stateObj || !this._built) return;
     const cfg = this._config;
     const m = this._mode;
-    const on = ecIsOn(m.domain, stateObj);
+    const isOn = ecIsOn(m.domain, stateObj);
+    // disable_state_style: the tile always looks inactive (no fill, plain icon), whatever the state.
+    const on = isOn && cfg.disable_state_style !== true;
     const unavailable = stateObj.state === "unavailable";
     this._card.classList.toggle("on", on && m.kind !== "slider");
     if (m.domain === "climate" && m.kind === "climate") this._bigEl.textContent = unavailable ? "–" : ecDeg2(stateObj.attributes && stateObj.attributes.current_temperature);
@@ -455,7 +457,7 @@ class EntityControlCard extends HTMLElement {
     if (m.kind === "slider") {
       this._fill.classList.remove("solid");
       this._fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
-      this._fill.classList.toggle("off", value <= 0);
+      this._fill.classList.toggle("off", value <= 0 || !on);
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
     } else if (this._fill) {
       // Every other tile is filled with its color, all the way across, while it is on; it fades in and out.
@@ -471,17 +473,18 @@ class EntityControlCard extends HTMLElement {
       colorState = { state: act === "heating" ? "heat" : act === "cooling" ? "cool" : stateObj.state, attributes: stateObj.attributes };
     }
     const color = own || ecStateColor(m.domain, colorState, true, "var(--primary-color)");
-    const iconColor = on ? color : ecStateColor(m.domain, colorState, false, "currentColor");
+    const idleState = cfg.disable_state_style === true ? { state: "off", attributes: stateObj.attributes } : colorState;
+    const iconColor = on ? color : ecStateColor(m.domain, idleState, false, "currentColor");
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);
 
     this._nameEl.textContent = this._nameHidden ? "" : ecName(cfg, this._hass, stateObj);
     const sec = cfg.secondary;
-    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : this._stateText(stateObj, value, on);
+    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : this._stateText(stateObj, value, isOn);
 
     if (!this._iconHidden) this._renderIcon(stateObj);
     this._updateStrip(stateObj);
-    const animate = m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on";
+    const animate = m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on" && on;
     this._iconEl.classList.toggle("spin", animate);
     if (animate) {
       const pct = Number(stateObj.attributes && stateObj.attributes.percentage);
@@ -1032,6 +1035,7 @@ const EC_LABELS = {
   show_icon: "Show icon",
   show_state: "Show state",
   icon_animation: "Spin the icon while on",
+  disable_state_style: "Always look inactive",
   show_controls: "Show controls",
   height: "Height",
   color: "Color",
@@ -1049,6 +1053,7 @@ const EC_LABELS = {
 const EC_CONTROL_LABELS = { setpoint: "Setpoint + and -", modes: "Mode buttons", switches: "Switch buttons", volume: "Volume + and -", none: "None" };
 
 const EC_HELPERS = {
+  disable_state_style: "The tile never shows a fill or an active icon.",
   icon_animation: "Fan only.",
   show_controls: "Cover, thermostat and media player. The strip at the end. When off, nothing from Controls shows.",
   secondary: "auto, none, or any text. Auto shows the state.",
@@ -1107,6 +1112,7 @@ class EntityControlCardEditor extends HTMLElement {
     const features = [
       { name: "show_icon", selector: { boolean: {} } },
       { name: "show_state", selector: { boolean: {} } },
+      { name: "disable_state_style", selector: { boolean: {} } },
     ];
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });
     if (d === "cover" || d === "climate" || d === "media_player") features.push({ name: "show_controls", selector: { boolean: {} } });
