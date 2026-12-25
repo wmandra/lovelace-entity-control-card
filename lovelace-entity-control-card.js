@@ -1074,6 +1074,10 @@ class EntityControlCard extends HTMLElement {
     this._holdTimer = setTimeout(() => {
       if (this._g && !this._g.moved) {
         this._g.hold = true;
+        /* The ripple marks that the hold time was reached, whether or not there is a hold action. */
+        this._tapAt = { x: this._g.x, y: this._g.y };
+        this._ripple();
+        this._tapAt = null;
         this._action("hold");
       }
     }, EC_HOLD_MS);
