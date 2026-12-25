@@ -42,7 +42,7 @@ const EC_MODE_ICONS = {
 const EC_PLAIN_ICON_DOMAINS = ["input_select", "select"];
 const EC_UNAVAILABLE = ["off", "unavailable", "unknown"];
 const EC_HOLD_MS = 500;
-const EC_RIPPLE_MS = 450;
+const EC_RIPPLE_MS = 500;
 
 /* ---------- helpers ---------- */
 
@@ -354,7 +354,8 @@ class EntityControlCard extends HTMLElement {
         .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-color); }
         .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.9s) ease, opacity var(--entity-control-card-transition, 0.9s) ease; pointer-events: none; }
         .fill.off { opacity: 0; }
-        .tile.tapped .fill:not(.off) { transition-delay: 0.2s; }
+        .fill.solid { width: 100%; }
+        .tile.tapped .fill:not(.off) { transition-delay: 0.3s; }
         .rip { position: absolute; border-radius: 50%; background: var(--entity-control-card-ripple-color, #fff); pointer-events: none; opacity: 0; animation: rip ${EC_RIPPLE_MS}ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
         @keyframes rip { from { transform: scale(0); opacity: 0.35; } to { transform: scale(1); opacity: 0; } }
         .dragging .fill { transition: none; }
@@ -452,12 +453,14 @@ class EntityControlCard extends HTMLElement {
 
     const value = this._preview !== null ? this._preview : ecValue(m.domain, stateObj);
     if (m.kind === "slider") {
+      this._fill.classList.remove("solid");
       this._fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
       this._fill.classList.toggle("off", value <= 0);
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
     } else if (this._fill) {
-      // Every other tile fills with its color, all the way across, while it is on.
-      this._fill.style.width = on ? "100%" : "0%";
+      // Every other tile is filled with its color, all the way across, while it is on; it fades in and out.
+      this._fill.classList.add("solid");
+      this._fill.style.width = "";
       this._fill.classList.toggle("off", !on);
     }
     const own = cfg.color || ecEntityColor(stateObj);
