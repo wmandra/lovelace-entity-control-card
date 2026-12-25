@@ -17,6 +17,8 @@ One tile for lights, fans, switches, covers, locks, thermostats, media players a
 | Media player | Title, artist and volume. Tap plays and pauses (or switches power). An end strip with volume + and -, or the whole tile as a volume slider (`control_type: slider`). |
 | `input_select`, `select` | The current option with a chevron. Tap opens a list; picking an option selects it. The list opens upward when the tile is near the bottom of the screen and does not get clipped by a scroller. |
 
+A tile that is on is filled with its color across the whole tile (a dimmer fills to its level), for every kind of tile except the option list. The color is the light's own color, then the theme's state color, or `color`.
+
 Everything is drawn inside the card (frosted background through `backdrop-filter`), so it does not depend on card-mod reaching into another card's internals.
 
 ## Install
@@ -107,7 +109,7 @@ toggle_target: power    # tap switches power instead of play and pause
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-background-on`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) and `--entity-control-card-list-background` (scene list).
+CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) and `--entity-control-card-list-background` (scene list).
 
 ## Not built
 

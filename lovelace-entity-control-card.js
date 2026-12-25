@@ -347,7 +347,6 @@ class EntityControlCard extends HTMLElement {
           color: var(--entity-control-card-text-color, var(--primary-text-color));
           transition: background var(--entity-control-card-transition, 0.9s) ease; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
         }
-        ha-card.on { background: var(--entity-control-card-background-on, rgba(255,255,255,0.22)); }
         ha-card.unavailable { opacity: 0.5; }
         .tile { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; cursor: pointer; outline: none; touch-action: manipulation; }
         .tile.slider { touch-action: pan-y; }
@@ -391,7 +390,7 @@ class EntityControlCard extends HTMLElement {
       </style>
       <ha-card>
         <div class="tile ${m.kind}" role="${m.kind === "slider" ? "slider" : "button"}" tabindex="0"${m.kind === "select" ? ' aria-haspopup="listbox"' : ""}>
-          ${m.kind === "slider" ? '<div class="fill"></div>' : ""}
+          ${m.kind === "select" ? "" : '<div class="fill"></div>'}
           ${
             m.kind === "climate"
               ? '<div class="content climate"><div class="head"><div class="icon"></div><div class="name"></div></div><div class="big"></div><div class="state"></div></div>'
@@ -452,6 +451,10 @@ class EntityControlCard extends HTMLElement {
       this._fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
       this._fill.classList.toggle("off", value <= 0);
       this._tile.setAttribute("aria-valuenow", String(Math.round(value)));
+    } else if (this._fill) {
+      // Every other tile fills with its color, all the way across, while it is on.
+      this._fill.style.width = on ? "100%" : "0%";
+      this._fill.classList.toggle("off", !on);
     }
     const own = cfg.color || ecEntityColor(stateObj);
     /* A thermostat takes the color of what it is doing (heating, cooling), then its mode. */
