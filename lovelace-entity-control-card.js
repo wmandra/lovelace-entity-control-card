@@ -1070,15 +1070,13 @@ class EntityControlCard extends HTMLElement {
     if (this._stateObj() && this._stateObj().state === "unavailable") return;
     this._g = { x: e.clientX, y: e.clientY, dragging: false, hold: false, moved: false, id: e.pointerId, wasOpen: Boolean(this._list) };
     clearTimeout(this._holdTimer);
-    const hold = this._config.hold_action;
-    if (hold && hold.action && hold.action !== "none") {
-      this._holdTimer = setTimeout(() => {
-        if (this._g && !this._g.moved) {
-          this._g.hold = true;
-          this._action("hold");
-        }
-      }, EC_HOLD_MS);
-    }
+    /* A long press is never a tap, even when there is no hold action (then it does nothing). */
+    this._holdTimer = setTimeout(() => {
+      if (this._g && !this._g.moved) {
+        this._g.hold = true;
+        this._action("hold");
+      }
+    }, EC_HOLD_MS);
   }
 
   _move(e) {
