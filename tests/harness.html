@@ -35,7 +35,15 @@
     "switch.rain": { state: "on", attributes: { friendly_name: "Rain head" } },
     "switch.main": { state: "off", attributes: { friendly_name: "Main head" } },
   };
-  window.makeHass = () => ({ config: { unit_system: { temperature: "°F" } }, states: window.states, callService: (d, s, data) => window.calls.push([d, s, data]) });
+  window.subs = [];
+  window.connection = {
+    subscribeMessage: (cb, msg) => {
+      const rec = { cb, msg, unsubbed: false };
+      window.subs.push(rec);
+      return Promise.resolve(() => { rec.unsubbed = true; });
+    },
+  };
+  window.makeHass = () => ({ config: { unit_system: { temperature: "°F" } }, states: window.states, connection: window.connection, callService: (d, s, data) => window.calls.push([d, s, data]) });
   window.makeCard = async (config, wide) => {
     const host = document.getElementById("host");
     host.innerHTML = "";

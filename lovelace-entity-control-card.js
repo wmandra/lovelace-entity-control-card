@@ -99,6 +99,17 @@ function ecStateSource(config) {
 
 const EC_ATTR_OFF = new Set(["off", "closed", "unavailable", "unknown", "idle", "standby", "none", "false", "0", ""]);
 
+/* Templates (name, icon, secondary) work on control_type none tiles and on media players. */
+function ecIsTemplate(v) {
+  return typeof v === "string" && (v.includes("{{") || v.includes("{%"));
+}
+
+const EC_TEMPLATE_FIELDS = ["name", "icon", "secondary"];
+
+function ecTemplatesOn(config) {
+  return config.control_type === "none" || ecDomain(config.entity) === "media_player";
+}
+
 function ecDefaultTap(domain, controlType) {
   if (controlType === "none") return { action: "none" };
   return domain === "climate" ? { action: "more-info" } : { action: "toggle" };
@@ -276,7 +287,12 @@ class EntityControlCard extends HTMLElement {
     this._stripSig = null;
   }
 
+  connectedCallback() {
+    if (this._config && this._hass) this._syncTemplates();
+  }
+
   disconnectedCallback() {
+    this._dropTemplates();
     this._closeList();
     for (const t of ["_previewTimer", "_holdTimer", "_spTimer", "_volTimer", "_pendingTimer"]) clearTimeout(this[t]);
   }
@@ -314,12 +330,14 @@ class EntityControlCard extends HTMLElement {
     if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
     this._config = { ...config };
     this._built = false;
+    if (this._hass) this._syncTemplates();
     if (this._hass) this._build();
   }
 
   set hass(hass) {
     this._hass = hass;
     if (!this._config) return;
+    this._syncTemplates();
     if (!this._built) this._build();
     else this._update();
   }
@@ -337,6 +355,54 @@ class EntityControlCard extends HTMLElement {
   }
 
   /* ----- building ----- */
+
+  /* ----- templates ----- */
+
+  /* The value of name, icon or secondary: the rendered text of a template, or the config value. */
+  _val(field) {
+    const v = this._config[field];
+    if (!ecIsTemplate(v) || !ecTemplatesOn(this._config)) return v;
+    const t = this._tpl && this._tpl[field];
+    return t && typeof t.value === "string" ? t.value : "";
+  }
+
+  _dropTemplates() {
+    for (const t of Object.values(this._tpl || {})) {
+      t.dead = true;
+      Promise.resolve(t.unsub).then((u) => typeof u === "function" && u()).catch(() => {});
+    }
+    this._tpl = {};
+  }
+
+  _syncTemplates() {
+    const cfg = this._config;
+    const conn = this._hass && this._hass.connection;
+    if (!cfg || !conn || !conn.subscribeMessage || !this.isConnected) return;
+    this._tpl = this._tpl || {};
+    for (const field of EC_TEMPLATE_FIELDS) {
+      const text = cfg[field];
+      const want = ecIsTemplate(text) && ecTemplatesOn(cfg) ? text : null;
+      const cur = this._tpl[field];
+      if (cur && cur.template === want) continue;
+      if (cur) {
+        cur.dead = true;
+        Promise.resolve(cur.unsub).then((u) => typeof u === "function" && u()).catch(() => {});
+        delete this._tpl[field];
+      }
+      if (!want) continue;
+      const rec = { template: want, value: undefined, dead: false, unsub: null };
+      this._tpl[field] = rec;
+      rec.unsub = conn.subscribeMessage(
+        (msg) => {
+          if (rec.dead) return;
+          rec.value = msg && msg.result !== undefined && msg.result !== null ? String(msg.result).trim() : "";
+          this._update();
+        },
+        { type: "render_template", template: want, variables: { entity: cfg.entity || "" }, report_errors: false }
+      );
+      if (rec.unsub && rec.unsub.catch) rec.unsub.catch(() => { rec.value = ""; });
+    }
+  }
 
   _stateObj() {
     /* control_type: none without an entity: a stand-in that is always off, so the tile always looks inactive. */
@@ -445,8 +511,8 @@ class EntityControlCard extends HTMLElement {
       root.querySelector(".up").addEventListener("click", () => this._call("cover", "open_cover"));
       root.querySelector(".down").addEventListener("click", () => this._call("cover", "close_cover"));
     }
-    this._iconHidden = cfg.show_icon === false || cfg.icon === "none";
-    this._nameHidden = cfg.name === "" || cfg.name === "none";
+    this._iconHidden = cfg.show_icon === false || this._val("icon") === "none";
+    this._nameHidden = cfg.name === "" || this._val("name") === "none";
     this._iconEl.hidden = this._iconHidden;
     this._nameEl.hidden = this._nameHidden;
     this._stateEl.hidden = cfg.show_state === false || cfg.secondary === "none";
@@ -523,8 +589,8 @@ class EntityControlCard extends HTMLElement {
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);
 
-    this._nameEl.textContent = this._nameHidden ? "" : ecName(cfg, this._hass, stateObj);
-    const sec = cfg.secondary;
+    this._nameEl.textContent = this._nameHidden ? "" : ecName({ ...cfg, name: this._val("name") }, this._hass, stateObj);
+    const sec = this._val("secondary");
     this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : src && m.kind !== "select" ? srcText : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
 
     if (!this._iconHidden) this._renderIcon(stateObj);
@@ -575,10 +641,15 @@ class EntityControlCard extends HTMLElement {
   }
 
   _renderIcon(stateObj) {
-    const cfg = this._config;
+    const cfg = { ...this._config, icon: this._val("icon") };
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
+    const wantState = Boolean(cfg.entity && !(ecStateSource(cfg) && this._mode.kind !== "climate") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon"));
+    if (this._icon && (this._icon.getAttribute("data-kind") === "state") !== wantState) {
+      this._icon.remove();
+      this._icon = null;
+    }
     if (!this._icon) {
-      if (cfg.entity && !(ecStateSource(cfg) && this._mode.kind !== "climate") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
+      if (wantState) {
         this._icon = document.createElement("ha-state-icon");
         this._icon.setAttribute("data-kind", "state");
       } else {

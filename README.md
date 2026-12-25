@@ -144,3 +144,17 @@ tap_action:
   pop_in:
     show: water
 ```
+
+## Templates
+
+On `control_type: none` tiles and on media players, `name`, `icon` and `secondary` can be Home Assistant templates (any text with `{{` or `{%`). The tile updates live when the template's entities change; `entity` is available as a variable. The text is blank until the first result arrives, and a template that fails shows nothing. The icon template must give an icon name such as `mdi:water`. On a media player a templated `secondary` replaces the title, artist and volume line, exactly as plain `secondary` text does, and the volume buttons or slider are unaffected. On other tiles the text is shown as written.
+
+```yaml
+type: custom:entity-control-card
+control_type: none
+name: Water
+icon: mdi:water
+secondary: "{{ states('sensor.water_flow') }} gpm"
+```
+
+Edit templates in YAML: the visual editor's icon picker does not take template text.
