@@ -995,7 +995,7 @@ const EC_LABELS = {
   show_icon: "Show icon",
   show_state: "Show state",
   icon_animation: "Spin the icon while on",
-  show_controls: "Show the open and close buttons",
+  show_controls: "Show controls",
   height: "Height",
   color: "Color",
   tap_action: "Tap action",
