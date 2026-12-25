@@ -415,7 +415,7 @@ class EntityControlCard extends HTMLElement {
       </style>
       <ha-card>
         <div class="tile ${m.kind}" role="${m.kind === "slider" ? "slider" : "button"}" tabindex="0"${m.kind === "select" ? ' aria-haspopup="listbox"' : ""}>
-          ${m.kind === "select" ? "" : '<div class="fill"></div>'}
+          ${m.kind === "select" && !ecStateSource(cfg) ? "" : '<div class="fill"></div>'}
           ${
             m.kind === "climate"
               ? '<div class="content climate"><div class="head"><div class="icon"></div><div class="name"></div></div><div class="big"></div><div class="state"></div></div>'
@@ -465,8 +465,8 @@ class EntityControlCard extends HTMLElement {
     if (!stateObj || !this._built) return;
     const cfg = this._config;
     const m = this._mode;
-    /* state_entity: every state display (on or off, colors, second line) follows it; climate and select tiles keep their own. */
-    const src = m.kind === "climate" || m.kind === "select" ? null : ecStateSource(cfg);
+    /* state_entity: every state display (on or off, colors, second line) follows it; a thermostat tile keeps its own. A select tile gets a fill then. */
+    const src = m.kind === "climate" ? null : ecStateSource(cfg);
     let disp = stateObj;
     let dDomain = m.domain;
     let isOn;
@@ -578,7 +578,7 @@ class EntityControlCard extends HTMLElement {
     const cfg = this._config;
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
     if (!this._icon) {
-      if (cfg.entity && !(ecStateSource(cfg) && this._mode.kind !== "climate" && this._mode.kind !== "select") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
+      if (cfg.entity && !(ecStateSource(cfg) && this._mode.kind !== "climate") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
         this._icon = document.createElement("ha-state-icon");
         this._icon.setAttribute("data-kind", "state");
       } else {
