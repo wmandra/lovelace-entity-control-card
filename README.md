@@ -45,7 +45,7 @@ hold_action:
 | `name` | friendly name | Text, or a composable name: a list of parts in any order (`area`, `floor`, `device`, `entity`, `text` with `text:`), joined with spaces, as in the fan button card and Mushroom. `""` shows no name. The editor uses the Home Assistant name selector. |
 | `icon` | entity icon | Any icon, or `none` to hide it. |
 | `secondary` | `auto` | The second line: `auto` (the state, or for a thermostat the action and setpoint), `none`, or any text. `show_state: false` still works and means `none`. |
-| `control_type` | `auto` | `auto`, `toggle` or `slider`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. |
+| `control_type` | `auto` | `auto`, `toggle`, `slider` or `none`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. `none` makes the tile only run its actions (see below). |
 | `show_icon`, `show_state` | `true` | |
 | `disable_state_style` | `false` | When `true` the tile always looks inactive: no fill, plain icon color and no spinning, whatever the state. The second line still shows the real state. |
 | `icon_animation` | `true` | Fan only. Spin the icon while on. |
@@ -125,3 +125,21 @@ A built-in popup (use Browser Mod or the stock dialog), a color picker, stop for
 ## License
 
 MIT
+
+## Actions only: `control_type: none`
+
+`control_type: none` makes a plain tile that never controls anything by itself: no slider, no end strip, no list, and the tap does nothing unless you set `tap_action`. The `entity` becomes optional.
+
+- **Without an entity** the tile always looks inactive. The name, icon and second line come from `name`, `icon` and `secondary` (text). `tap_action` and `hold_action` run as configured (`navigate`, `perform-action`, `fire-dom-event` for a pop-in, `url`). `toggle` and `more-info` are ignored, since there is no entity.
+- **With an entity** the tile still shows that entity's name, icon, color and state, but tapping does nothing unless you set an action.
+
+```yaml
+type: custom:entity-control-card
+control_type: none
+name: Water
+icon: mdi:water
+tap_action:
+  action: fire-dom-event
+  pop_in:
+    show: water
+```

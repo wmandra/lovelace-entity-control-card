@@ -24,6 +24,7 @@ const EC_DEFAULTS = {
   height: "100px",
 };
 
+const EC_NO_ENTITY = Object.freeze({ entity_id: "", state: "off", attributes: Object.freeze({}) });
 const EC_OFF = new Set(["off", "closed", "unavailable", "unknown", "idle", "standby"]);
 const EC_DRAG_PX = 8;
 const EC_SETPOINT_DELAY = 600;
@@ -85,7 +86,9 @@ function ecControls(config) {
   return { type: "invalid" };
 }
 
-function ecDefaultTap(domain) {
+/* control_type: none is a tile that only runs its actions, so its tap does nothing unless one is set. */
+function ecDefaultTap(domain, controlType) {
+  if (controlType === "none") return { action: "none" };
   return domain === "climate" ? { action: "more-info" } : { action: "toggle" };
 }
 
@@ -114,6 +117,8 @@ function ecResolve(config, stateObj) {
   const domain = ecDomain(config.entity);
   let kind = "toggle";
   const wanted = config.control_type || "auto";
+  /* none: no slider, no strip, no list. Only the tile and its actions. */
+  if (wanted === "none") return { domain, kind: "toggle", strip: null, controls: { type: "none" } };
   const controls = ecControls(config);
   if (domain === "climate") kind = "climate";
   else if (domain === "input_select" || domain === "select") kind = "select";
@@ -274,12 +279,12 @@ class EntityControlCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || typeof config !== "object" || !config.entity || typeof config.entity !== "string") {
-      throw new Error("Define an 'entity'");
+    if (!config || typeof config !== "object") throw new Error("Define an 'entity'");
+    if (!["auto", "toggle", "slider", "none", undefined].includes(config.control_type)) {
+      throw new Error("'control_type' must be auto, toggle, slider or none");
     }
-    if (!["auto", "toggle", "slider", undefined].includes(config.control_type)) {
-      throw new Error("'control_type' must be auto, toggle or slider");
-    }
+    if (config.entity !== undefined && typeof config.entity !== "string") throw new Error("'entity' must be an entity id");
+    if (!config.entity && config.control_type !== "none") throw new Error("Define an 'entity' (or set control_type: none)");
     const domain = ecDomain(config.entity);
     if (config.controls !== undefined) {
       const allowed = EC_CONTROL_TYPES[domain];
@@ -321,6 +326,8 @@ class EntityControlCard extends HTMLElement {
   /* ----- building ----- */
 
   _stateObj() {
+    /* control_type: none without an entity: a stand-in that is always off, so the tile always looks inactive. */
+    if (!this._config.entity) return EC_NO_ENTITY;
     return this._hass && this._hass.states && this._hass.states[this._config.entity];
   }
 
@@ -480,7 +487,7 @@ class EntityControlCard extends HTMLElement {
 
     this._nameEl.textContent = this._nameHidden ? "" : ecName(cfg, this._hass, stateObj);
     const sec = cfg.secondary;
-    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : this._stateText(stateObj, value, isOn);
+    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
 
     if (!this._iconHidden) this._renderIcon(stateObj);
     this._updateStrip(stateObj);
@@ -533,7 +540,7 @@ class EntityControlCard extends HTMLElement {
     const cfg = this._config;
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
     if (!this._icon) {
-      if (!cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
+      if (cfg.entity && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
         this._icon = document.createElement("ha-state-icon");
         this._icon.setAttribute("data-kind", "state");
       } else {
@@ -546,7 +553,7 @@ class EntityControlCard extends HTMLElement {
       this._icon.hass = this._hass;
       this._icon.stateObj = stateObj;
     } else {
-      this._icon.setAttribute("icon", key || EC_ICONS[this._mode.domain] || "mdi:flash");
+      this._icon.setAttribute("icon", key || EC_ICONS[this._mode.domain] || (cfg.entity ? "mdi:flash" : "mdi:gesture-tap-button"));
     }
   }
 
@@ -876,9 +883,11 @@ class EntityControlCard extends HTMLElement {
 
   _action(which) {
     const cfg = this._config;
-    const action = which === "tap" ? cfg.tap_action || ecDefaultTap(this._mode.domain) : cfg.hold_action || { action: "none" };
+    const action = which === "tap" ? cfg.tap_action || ecDefaultTap(this._mode.domain, cfg.control_type) : cfg.hold_action || { action: "none" };
     const name = action.action || "none";
     if (name === "none") return;
+    /* Without an entity there is nothing to toggle or show details of. */
+    if (!cfg.entity && (name === "toggle" || name === "more-info")) return;
     if (which === "tap") this._ripple();
     if (name === "toggle" && which === "tap") {
       this._toggle();
@@ -1060,7 +1069,7 @@ const EC_HELPERS = {
   step: "Degrees for the setpoint, percent for the volume. Empty uses the thermostat's own step (volume: 5).",
   modes: "Leave empty for every mode the thermostat supports.",
   toggle_target: "Media player only: play and pause, or power.",
-  control_type: "Auto picks a slider for dimmable lights, covers with position and fans with speed, a toggle for everything else. A slider needs that support, otherwise the card stays a toggle.",
+  control_type: "None makes the tile only run its tap and hold actions: no slider, strip or list, and the entity is optional (then the tile always looks inactive). Auto picks a slider for dimmable lights, covers with position and fans with speed, a toggle for everything else. A slider needs that support, otherwise the card stays a toggle.",
   height: "A number (pixels) or any CSS length.",
   color: "Any CSS color. Defaults to the light's own color or the theme's active color.",
   hold_action: "Default: none. Use More info for the stock dialog, or Fire DOM event for a Browser Mod popup.",
@@ -1125,27 +1134,28 @@ class EntityControlCardEditor extends HTMLElement {
     const typed = !["climate", "input_select", "select"].includes(d);
     /* Nameless expandable groups write their fields straight into the top-level data. */
     return [
-      { name: "entity", required: true, selector: { entity: { domain: ["light", "fan", "switch", "cover", "input_boolean", "climate", "media_player", "input_select", "select"] } } },
-      { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } },
+      { name: "entity", selector: { entity: { domain: ["light", "fan", "switch", "cover", "input_boolean", "climate", "media_player", "input_select", "select"] } } },
+      data.entity ? { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } } : { name: "name", selector: { text: {} } },
       { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
       { name: "secondary", selector: { text: {} } },
-      ...(typed
-        ? [
-            {
-              name: "control_type",
-              selector: {
-                select: {
-                  mode: "dropdown",
-                  options: [
-                    { value: "auto", label: "Auto" },
+      {
+        name: "control_type",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "auto", label: "Auto" },
+              ...(typed
+                ? [
                     { value: "toggle", label: d === "media_player" ? "Volume buttons" : "Toggle" },
                     { value: "slider", label: d === "media_player" ? "Volume slider" : "Slider" },
-                  ],
-                },
-              },
-            },
-          ]
-        : []),
+                  ]
+                : []),
+              { value: "none", label: "None (actions only)" },
+            ],
+          },
+        },
+      },
       ...(EC_CONTROL_TYPES[d] ? [this._controlsSchema(data)] : []),
       { type: "expandable", title: "Features", icon: "mdi:tune-variant", schema: features },
       {
@@ -1191,7 +1201,7 @@ class EntityControlCardEditor extends HTMLElement {
       if (data[key] === undefined || data[key] === null) data[key] = EC_DEFAULTS[key];
     }
     if (!data.hold_action) data.hold_action = { action: "none" };
-    if (!data.tap_action) data.tap_action = ecDefaultTap(this._domain());
+    if (!data.tap_action) data.tap_action = ecDefaultTap(this._domain(), data.control_type);
     if (EC_CONTROL_TYPES[this._domain()]) {
       const raw = data.controls;
       const dflt = this._domain() === "climate" ? "setpoint" : "volume";
@@ -1208,7 +1218,7 @@ class EntityControlCardEditor extends HTMLElement {
     const out = { type: this._config.type || "custom:entity-control-card" };
     const d = ecDomain(value.entity);
     const dflt = d === "climate" ? "setpoint" : "volume";
-    const defaultTap = ecDefaultTap(d).action;
+    const defaultTap = ecDefaultTap(d, value.control_type).action;
     for (const [key, v] of Object.entries(value)) {
       if (v === undefined || v === null || v === "") continue;
       if (EC_DEFAULTS[key] !== undefined && v === EC_DEFAULTS[key]) continue;
