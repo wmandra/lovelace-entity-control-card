@@ -377,6 +377,7 @@ class EntityControlCard extends HTMLElement {
         .strip.cols2 button:nth-child(2n) { border-left: 1px solid rgba(255,255,255,0.12); }
         .strip button.active { background: var(--entity-control-card-strip-active, rgba(255,255,255,0.2)); }
         .strip button.disabled { opacity: 0.35; pointer-events: none; }
+        [hidden] { display: none !important; }
         .strip[hidden] { display: none; }
         .list { position: fixed; inset: auto; margin: 0; padding: 6px; box-sizing: border-box; overflow-y: auto; border: 1px solid rgba(255,255,255,0.16); border-radius: var(--entity-control-card-radius, var(--ha-card-border-radius, 12px)); background: var(--entity-control-card-list-background, var(--card-background-color, #262a30)); color: var(--entity-control-card-text-color, var(--primary-text-color)); box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-family: inherit; }
         .list button { appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }

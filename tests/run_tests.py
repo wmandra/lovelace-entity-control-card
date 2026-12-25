@@ -103,6 +103,15 @@ def run():
         check("an off switch icon uses --state-switch-inactive-color", icon == "rgb(5, 5, 5)", icon)
         js("document.documentElement.style.cssText = ''")
 
+        # 2b2. A hidden icon takes no room
+        for extra in ({"show_icon": False}, {"icon": "none"}):
+            make("switch.one", **extra)
+            gap = js(f"(() => {{ const r = {sr}; const tile = r.querySelector('.tile').getBoundingClientRect(); const name = r.querySelector('.name').getBoundingClientRect(); return [Math.round(name.left - tile.left), getComputedStyle(r.querySelector('.icon')).display]; }})()")
+            check(f"a hidden icon ({list(extra)[0]}) takes no space: the name starts at the 16px padding", gap == [16, "none"], gap)
+        make("switch.one")
+        shown = js(f"getComputedStyle({sr}.querySelector('.icon')).display")
+        check("a shown icon keeps its box", shown == "flex", shown)
+
         # 2c. Composable names
         js("""() => { window.states['light.dim'].attributes.friendly_name = 'Great Room Dimmer'; const h = window.makeHass(); h.entities = { 'light.dim': { entity_id: 'light.dim', device_id: 'd1', area_id: null, name: null } }; h.devices = { d1: { name: 'Great Room', area_id: 'a1' } }; h.areas = { a1: { name: 'Main Area', floor_id: 'f1' } }; h.floors = { f1: { name: 'Ground' } }; window.__rich = h; }""")
         def named(name):
