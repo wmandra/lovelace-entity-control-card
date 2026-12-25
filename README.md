@@ -19,6 +19,8 @@ One tile for lights, fans, switches, covers, locks, thermostats, media players a
 
 A tile that is on is filled with its color across the whole tile (a dimmer fills to its level), for every kind of tile except the option list. The color is the light's own color, then the theme's state color, or `color`.
 
+A tap also sends a quick white ripple out from the spot you touched to the edges of the tile, and the fill follows a moment later. The ripple is skipped for drags on a slider and when the device asks for reduced motion. Its color is `--entity-control-card-ripple-color` (default white).
+
 Everything is drawn inside the card (frosted background through `backdrop-filter`), so it does not depend on card-mod reaching into another card's internals.
 
 ## Install

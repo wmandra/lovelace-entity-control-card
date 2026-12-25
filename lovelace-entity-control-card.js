@@ -42,6 +42,7 @@ const EC_MODE_ICONS = {
 const EC_PLAIN_ICON_DOMAINS = ["input_select", "select"];
 const EC_UNAVAILABLE = ["off", "unavailable", "unknown"];
 const EC_HOLD_MS = 500;
+const EC_RIPPLE_MS = 450;
 
 /* ---------- helpers ---------- */
 
@@ -353,6 +354,9 @@ class EntityControlCard extends HTMLElement {
         .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-color); }
         .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.9s) ease, opacity var(--entity-control-card-transition, 0.9s) ease; pointer-events: none; }
         .fill.off { opacity: 0; }
+        .tile.tapped .fill:not(.off) { transition-delay: 0.2s; }
+        .rip { position: absolute; border-radius: 50%; background: var(--entity-control-card-ripple-color, #fff); pointer-events: none; opacity: 0; animation: rip ${EC_RIPPLE_MS}ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+        @keyframes rip { from { transform: scale(0); opacity: 0.35; } to { transform: scale(1); opacity: 0; } }
         .dragging .fill { transition: none; }
         .dragging.stepped .fill { transition: width 0.25s ease; }
         .content { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-width: 0; pointer-events: none; }
@@ -869,6 +873,7 @@ class EntityControlCard extends HTMLElement {
     const action = which === "tap" ? cfg.tap_action || ecDefaultTap(this._mode.domain) : cfg.hold_action || { action: "none" };
     const name = action.action || "none";
     if (name === "none") return;
+    if (which === "tap") this._ripple();
     if (name === "toggle" && which === "tap") {
       this._toggle();
       return;
@@ -949,7 +954,11 @@ class EntityControlCard extends HTMLElement {
     if (!g.moved && !g.hold) {
       /* A press on the tile while its list is open closes the list instead of reopening it. */
       if (g.wasOpen) this._closeList();
-      else this._action("tap");
+      else {
+        this._tapAt = { x: e.clientX, y: e.clientY };
+        this._action("tap");
+        this._tapAt = null;
+      }
     }
   }
 
@@ -961,6 +970,28 @@ class EntityControlCard extends HTMLElement {
     }
     this._g = null;
     this._tile.classList.remove("dragging");
+  }
+
+  /* A quick ripple from the tap to the edges of the tile; the fill follows a moment later. */
+  _ripple() {
+    const tile = this._tile;
+    if (!tile || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    const rect = tile.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const at = this._tapAt;
+    const x = at ? at.x - rect.left : rect.width / 2;
+    const y = at ? at.y - rect.top : rect.height / 2;
+    const reach = Math.ceil(Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y)));
+    const rip = document.createElement("div");
+    rip.className = "rip";
+    rip.style.cssText = `left:${x - reach}px;top:${y - reach}px;width:${2 * reach}px;height:${2 * reach}px`;
+    if (this._fill) this._fill.after(rip);
+    else tile.prepend(rip);
+    tile.classList.add("tapped");
+    clearTimeout(this._tappedTimer);
+    this._tappedTimer = setTimeout(() => tile.classList.remove("tapped"), EC_RIPPLE_MS + 500);
+    rip.addEventListener("animationend", () => rip.remove(), { once: true });
+    setTimeout(() => rip.remove(), EC_RIPPLE_MS + 200);
   }
 
   _valueAt(clientX) {
