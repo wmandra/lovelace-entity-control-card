@@ -87,6 +87,18 @@ function ecControls(config) {
 }
 
 /* control_type: none is a tile that only runs its actions, so its tap does nothing unless one is set. */
+/* state_entity: {entity, attribute?} (or a plain entity id): the entity every state display follows. */
+function ecStateSource(config) {
+  const raw = config.state_entity;
+  if (typeof raw === "string" && raw) return { entity: raw };
+  if (raw && typeof raw === "object" && typeof raw.entity === "string" && raw.entity) {
+    return { entity: raw.entity, attribute: typeof raw.attribute === "string" && raw.attribute ? raw.attribute : undefined };
+  }
+  return null;
+}
+
+const EC_ATTR_OFF = new Set(["off", "closed", "unavailable", "unknown", "idle", "standby", "none", "false", "0", ""]);
+
 function ecDefaultTap(domain, controlType) {
   if (controlType === "none") return { action: "none" };
   return domain === "climate" ? { action: "more-info" } : { action: "toggle" };
@@ -284,6 +296,7 @@ class EntityControlCard extends HTMLElement {
       throw new Error("'control_type' must be auto, toggle, slider or none");
     }
     if (config.entity !== undefined && typeof config.entity !== "string") throw new Error("'entity' must be an entity id");
+    if (config.state_entity !== undefined && !ecStateSource(config)) throw new Error("'state_entity' needs an entity (state_entity: {entity: ..., attribute: ...})");
     if (!config.entity && config.control_type !== "none") throw new Error("Define an 'entity' (or set control_type: none)");
     const domain = ecDomain(config.entity);
     if (config.controls !== undefined) {
@@ -452,10 +465,35 @@ class EntityControlCard extends HTMLElement {
     if (!stateObj || !this._built) return;
     const cfg = this._config;
     const m = this._mode;
-    const isOn = ecIsOn(m.domain, stateObj);
+    /* state_entity: every state display (on or off, colors, second line) follows it; climate and select tiles keep their own. */
+    const src = m.kind === "climate" || m.kind === "select" ? null : ecStateSource(cfg);
+    let disp = stateObj;
+    let dDomain = m.domain;
+    let isOn;
+    let srcText = "";
+    if (src) {
+      const real = this._hass && this._hass.states && this._hass.states[src.entity];
+      dDomain = ecDomain(src.entity);
+      if (!real) {
+        disp = { entity_id: src.entity, state: "unavailable", attributes: {} };
+        isOn = false;
+        srcText = "Entity not found";
+      } else if (src.attribute) {
+        const v = real.attributes ? real.attributes[src.attribute] : undefined;
+        isOn = !(v === undefined || v === null || v === false || v === 0 || EC_ATTR_OFF.has(String(v).toLowerCase()));
+        disp = { entity_id: real.entity_id, state: real.state === "unavailable" ? "unavailable" : isOn ? "on" : "off", attributes: real.attributes };
+        srcText = v === undefined || v === null ? "–" : this._hass.formatEntityAttributeValue ? String(this._hass.formatEntityAttributeValue(real, src.attribute)) : String(v);
+      } else {
+        disp = real;
+        isOn = ecIsOn(dDomain, real);
+        srcText = this._hass.formatEntityState ? this._hass.formatEntityState(real) : String(real.state).replace(/^./, (c) => c.toUpperCase());
+      }
+    } else {
+      isOn = ecIsOn(m.domain, stateObj);
+    }
     // disable_state_style: the tile always looks inactive (no fill, plain icon), whatever the state.
     const on = isOn && cfg.disable_state_style !== true;
-    const unavailable = stateObj.state === "unavailable";
+    const unavailable = disp.state === "unavailable";
     this._card.classList.toggle("on", on && m.kind !== "slider");
     if (m.domain === "climate" && m.kind === "climate") this._bigEl.textContent = unavailable ? "–" : ecDeg2(stateObj.attributes && stateObj.attributes.current_temperature);
     this._card.classList.toggle("unavailable", unavailable);
@@ -472,26 +510,26 @@ class EntityControlCard extends HTMLElement {
       this._fill.style.width = "";
       this._fill.classList.toggle("off", !on);
     }
-    const own = cfg.color || ecEntityColor(stateObj);
+    const own = cfg.color || ecEntityColor(disp);
     /* A thermostat takes the color of what it is doing (heating, cooling), then its mode. */
-    let colorState = stateObj;
-    if (m.domain === "climate") {
+    let colorState = disp;
+    if (dDomain === "climate" && m.kind === "climate") {
       const act = stateObj.attributes && stateObj.attributes.hvac_action;
       colorState = { state: act === "heating" ? "heat" : act === "cooling" ? "cool" : stateObj.state, attributes: stateObj.attributes };
     }
-    const color = own || ecStateColor(m.domain, colorState, true, "var(--primary-color)");
-    const idleState = cfg.disable_state_style === true ? { state: "off", attributes: stateObj.attributes } : colorState;
-    const iconColor = on ? color : ecStateColor(m.domain, idleState, false, "currentColor");
+    const color = own || ecStateColor(dDomain, colorState, true, "var(--primary-color)");
+    const idleState = cfg.disable_state_style === true ? { state: "off", attributes: disp.attributes } : colorState;
+    const iconColor = on ? color : ecStateColor(dDomain, idleState, false, "currentColor");
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);
 
     this._nameEl.textContent = this._nameHidden ? "" : ecName(cfg, this._hass, stateObj);
     const sec = cfg.secondary;
-    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
+    this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : src ? srcText : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
 
     if (!this._iconHidden) this._renderIcon(stateObj);
     this._updateStrip(stateObj);
-    const animate = m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on" && on;
+    const animate = !src && m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on" && on;
     this._iconEl.classList.toggle("spin", animate);
     if (animate) {
       const pct = Number(stateObj.attributes && stateObj.attributes.percentage);
@@ -540,7 +578,7 @@ class EntityControlCard extends HTMLElement {
     const cfg = this._config;
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
     if (!this._icon) {
-      if (cfg.entity && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
+      if (cfg.entity && !(ecStateSource(cfg) && this._mode.kind !== "climate" && this._mode.kind !== "select") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon")) {
         this._icon = document.createElement("ha-state-icon");
         this._icon.setAttribute("data-kind", "state");
       } else {
@@ -1038,6 +1076,8 @@ if (!customElements.get("entity-control-card")) customElements.define("entity-co
 
 const EC_LABELS = {
   entity: "Entity",
+  attribute: "Attribute",
+  state_entity: "State entity",
   name: "Name",
   icon: "Icon",
   control_type: "Control type",
@@ -1122,6 +1162,16 @@ class EntityControlCardEditor extends HTMLElement {
       { name: "show_icon", selector: { boolean: {} } },
       { name: "show_state", selector: { boolean: {} } },
       { name: "disable_state_style", selector: { boolean: {} } },
+      {
+        type: "expandable",
+        name: "state_entity",
+        title: "State entity",
+        icon: "mdi:state-machine",
+        schema: [
+          { name: "entity", selector: { entity: {} } },
+          { name: "attribute", selector: { attribute: {} }, context: { filter_entity: "entity" } },
+        ],
+      },
     ];
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });
     if (d === "cover" || d === "climate" || d === "media_player") features.push({ name: "show_controls", selector: { boolean: {} } });
@@ -1201,6 +1251,7 @@ class EntityControlCardEditor extends HTMLElement {
       if (data[key] === undefined || data[key] === null) data[key] = EC_DEFAULTS[key];
     }
     if (!data.hold_action) data.hold_action = { action: "none" };
+    data.state_entity = typeof data.state_entity === "string" ? { entity: data.state_entity } : data.state_entity && typeof data.state_entity === "object" ? { ...data.state_entity } : {};
     if (!data.tap_action) data.tap_action = ecDefaultTap(this._domain(), data.control_type);
     if (EC_CONTROL_TYPES[this._domain()]) {
       const raw = data.controls;
@@ -1230,6 +1281,11 @@ class EntityControlCardEditor extends HTMLElement {
         if (kind !== dflt) cleaned.type = kind;
         for (const k of keep) if (v[k] !== undefined && v[k] !== null && v[k] !== "" && !(Array.isArray(v[k]) && !v[k].length)) cleaned[k] = v[k];
         if (Object.keys(cleaned).length) out.controls = { type: kind, ...cleaned };
+        continue;
+      }
+      if (key === "state_entity") {
+        const src = ecStateSource({ state_entity: v });
+        if (src) out.state_entity = src.attribute ? { entity: src.entity, attribute: src.attribute } : { entity: src.entity };
         continue;
       }
       if (key === "toggle_target" && (d !== "media_player" || v === "playback")) continue;
