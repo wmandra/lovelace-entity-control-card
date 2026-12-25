@@ -435,6 +435,12 @@ class EntityControlCard extends HTMLElement {
     }
   }
 
+  /* The slider level shown (and edited). A cover with invert_position shows how closed it is. */
+  _level(stateObj) {
+    const v = ecValue(this._mode.domain, stateObj);
+    return this._mode.domain === "cover" && this._config.invert_position === true ? 100 - v : v;
+  }
+
   _stateObj() {
     /* control_type: none without an entity: a stand-in that is always off, so the tile always looks inactive. */
     if (!this._config.entity) return EC_NO_ENTITY;
@@ -600,7 +606,7 @@ class EntityControlCard extends HTMLElement {
     if (m.domain === "climate" && m.kind === "climate") this._bigEl.textContent = unavailable ? "–" : ecDeg2(stateObj.attributes && stateObj.attributes.current_temperature);
     this._card.classList.toggle("unavailable", unavailable);
 
-    const value = this._preview !== null ? this._preview : ecValue(m.domain, stateObj);
+    const value = this._preview !== null ? this._preview : this._level(stateObj);
     if (m.kind === "slider") {
       this._fill.classList.remove("solid");
       this._fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
@@ -1012,7 +1018,7 @@ class EntityControlCard extends HTMLElement {
     if (d === "light") {
       if (v <= 0) this._call("light", "turn_off");
       else this._call("light", "turn_on", { brightness_pct: v });
-    } else if (d === "cover") this._call("cover", "set_cover_position", { position: v });
+    } else if (d === "cover") this._call("cover", "set_cover_position", { position: this._config.invert_position === true ? 100 - v : v });
     else if (d === "fan") {
       if (v <= 0) this._call("fan", "turn_off");
       else this._call("fan", "set_percentage", { percentage: v });
@@ -1168,7 +1174,7 @@ class EntityControlCard extends HTMLElement {
     } else if (this._mode.kind === "slider" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       const stateObj = this._stateObj();
-      const now = this._preview !== null ? this._preview : ecValue(this._mode.domain, stateObj);
+      const now = this._preview !== null ? this._preview : this._level(stateObj);
       const step = this._mode.domain === "fan" ? ecStep("fan", stateObj) : 5;
       const next = ecSnap(this._mode.domain, stateObj, now + (e.key === "ArrowRight" ? step : -step));
       this._commit(next);
@@ -1192,6 +1198,7 @@ const EC_LABELS = {
   show_state: "Show state",
   icon_animation: "Spin the icon while on",
   disable_state_style: "Always look inactive",
+  invert_position: "Flip cover position",
   show_controls: "Show controls",
   height: "Height",
   color: "Color",
@@ -1210,6 +1217,7 @@ const EC_CONTROL_LABELS = { setpoint: "Setpoint + and -", modes: "Mode buttons",
 
 const EC_HELPERS = {
   disable_state_style: "The tile never shows a fill or an active icon.",
+  invert_position: "The slider shows how closed the cover is: full means closed, and dragging right closes it. The percentage shown flips too.",
   icon_animation: "Fan only.",
   show_controls: "Cover, thermostat and media player. The strip at the end. When off, nothing from Controls shows.",
   secondary: "auto, none, or any text. Auto shows the state.",
@@ -1283,6 +1291,7 @@ class EntityControlCardEditor extends HTMLElement {
       },
     ];
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });
+    if (d === "cover") features.push({ name: "invert_position", selector: { boolean: {} } });
     if (d === "cover" || d === "climate" || d === "media_player") features.push({ name: "show_controls", selector: { boolean: {} } });
     if (d === "media_player") {
       features.push({
