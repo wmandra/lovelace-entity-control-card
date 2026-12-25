@@ -158,3 +158,19 @@ secondary: "{{ states('sensor.water_flow') }} gpm"
 ```
 
 Edit templates in YAML: the visual editor's icon picker does not take template text.
+
+## One media button for several players
+
+On a media player tile, `state_entity` can name another media player, or be a template that returns one:
+
+```yaml
+type: custom:entity-control-card
+entity: media_player.kitchen_speaker
+name: Media
+state_entity: >-
+  {% if is_state('media_player.apple_tv', 'playing') %}media_player.apple_tv
+  {% elif is_state('media_player.spotify', 'playing') %}media_player.spotify
+  {% else %}media_player.kitchen_speaker{% endif %}
+```
+
+When it gives a media player that exists, that player drives the tile: the title, artist and volume text, the colors, the volume buttons or slider, and the default tap (play or pause) and `more-info`. The name and icon still come from `entity` (or your `name` and `icon`, which can be templates). If the template has no result yet, or returns something that is not an existing media player, the tile uses `entity`. An explicit `tap_action` or `hold_action` (`navigate`, `perform-action`, `fire-dom-event` for a pop-in) runs as configured. In the visual editor a templated state entity is a plain text field.

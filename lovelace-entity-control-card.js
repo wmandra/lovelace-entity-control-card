@@ -104,7 +104,7 @@ function ecIsTemplate(v) {
   return typeof v === "string" && (v.includes("{{") || v.includes("{%"));
 }
 
-const EC_TEMPLATE_FIELDS = ["name", "icon", "secondary"];
+const EC_TEMPLATE_FIELDS = ["name", "icon", "secondary", "state_entity"];
 
 function ecTemplatesOn(config) {
   return config.control_type === "none" || ecDomain(config.entity) === "media_player";
@@ -366,6 +366,37 @@ class EntityControlCard extends HTMLElement {
     return t && typeof t.value === "string" ? t.value : "";
   }
 
+  /* The state_entity entity text as configured (an entity id or a template), or null. */
+  _srcText() {
+    const raw = this._config.state_entity;
+    const text = typeof raw === "string" ? raw : raw && typeof raw === "object" ? raw.entity : undefined;
+    return typeof text === "string" && text ? text : null;
+  }
+
+  /* The state entity with any template rendered; null while a template has no result yet. */
+  _stateSource() {
+    const text = this._srcText();
+    if (!text) return null;
+    const raw = this._config.state_entity;
+    const attribute = raw && typeof raw === "object" && typeof raw.attribute === "string" && raw.attribute ? raw.attribute : undefined;
+    if (ecIsTemplate(text)) {
+      if (!ecTemplatesOn(this._config)) return null;
+      const t = this._tpl && this._tpl.state_entity;
+      return t && typeof t.value === "string" && t.value ? { entity: t.value, attribute } : null;
+    }
+    return { entity: text, attribute };
+  }
+
+  /* The entity the tile controls and shows: on a media player, the state entity when it is a media player that exists. */
+  _ctlId() {
+    const cfg = this._config;
+    if (ecDomain(cfg.entity) === "media_player") {
+      const src = this._stateSource();
+      if (src && ecDomain(src.entity) === "media_player" && this._hass && this._hass.states && this._hass.states[src.entity]) return src.entity;
+    }
+    return cfg.entity;
+  }
+
   _dropTemplates() {
     for (const t of Object.values(this._tpl || {})) {
       t.dead = true;
@@ -380,7 +411,7 @@ class EntityControlCard extends HTMLElement {
     if (!cfg || !conn || !conn.subscribeMessage || !this.isConnected) return;
     this._tpl = this._tpl || {};
     for (const field of EC_TEMPLATE_FIELDS) {
-      const text = cfg[field];
+      const text = field === "state_entity" ? this._srcText() : cfg[field];
       const want = ecIsTemplate(text) && ecTemplatesOn(cfg) ? text : null;
       const cur = this._tpl[field];
       if (cur && cur.template === want) continue;
@@ -407,6 +438,10 @@ class EntityControlCard extends HTMLElement {
   _stateObj() {
     /* control_type: none without an entity: a stand-in that is always off, so the tile always looks inactive. */
     if (!this._config.entity) return EC_NO_ENTITY;
+    return this._hass && this._hass.states && this._hass.states[this._ctlId()];
+  }
+
+  _mainObj() {
     return this._hass && this._hass.states && this._hass.states[this._config.entity];
   }
 
@@ -532,7 +567,8 @@ class EntityControlCard extends HTMLElement {
     const cfg = this._config;
     const m = this._mode;
     /* state_entity: every state display (on or off, colors, second line) follows it; a thermostat tile keeps its own. A select tile gets a fill then. */
-    const src = m.kind === "climate" ? null : ecStateSource(cfg);
+    const rewired = this._ctlId() !== cfg.entity;
+    const src = m.kind === "climate" || rewired ? null : this._stateSource();
     let disp = stateObj;
     let dDomain = m.domain;
     let isOn;
@@ -589,11 +625,11 @@ class EntityControlCard extends HTMLElement {
     this._card.style.setProperty("--fill-color", color);
     this._card.style.setProperty("--icon-color", iconColor);
 
-    this._nameEl.textContent = this._nameHidden ? "" : ecName({ ...cfg, name: this._val("name") }, this._hass, stateObj);
+    this._nameEl.textContent = this._nameHidden ? "" : ecName({ ...cfg, name: this._val("name") }, this._hass, rewired ? this._mainObj() || stateObj : stateObj);
     const sec = this._val("secondary");
     this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : src && m.kind !== "select" ? srcText : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
 
-    if (!this._iconHidden) this._renderIcon(stateObj);
+    if (!this._iconHidden) this._renderIcon(rewired ? this._mainObj() || stateObj : stateObj, rewired);
     this._updateStrip(stateObj);
     const animate = !src && m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on" && on;
     this._iconEl.classList.toggle("spin", animate);
@@ -640,10 +676,10 @@ class EntityControlCard extends HTMLElement {
     return vol !== null ? `${text} · ${vol}%` : text;
   }
 
-  _renderIcon(stateObj) {
+  _renderIcon(stateObj, rewired) {
     const cfg = { ...this._config, icon: this._val("icon") };
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
-    const wantState = Boolean(cfg.entity && !(ecStateSource(cfg) && this._mode.kind !== "climate") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon"));
+    const wantState = Boolean(cfg.entity && !((rewired || this._stateSource()) && this._mode.kind !== "climate") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon"));
     if (this._icon && (this._icon.getAttribute("data-kind") === "state") !== wantState) {
       this._icon.remove();
       this._icon = null;
@@ -954,7 +990,7 @@ class EntityControlCard extends HTMLElement {
   /* ----- actions ----- */
 
   _call(domain, service, data) {
-    this._hass.callService(domain, service, { entity_id: this._config.entity, ...(data || {}) });
+    this._hass.callService(domain, service, { entity_id: this._ctlId(), ...(data || {}) });
   }
 
   _toggle() {
@@ -1006,7 +1042,7 @@ class EntityControlCard extends HTMLElement {
       new CustomEvent("hass-action", {
         bubbles: true,
         composed: true,
-        detail: { config: { entity: cfg.entity, tap_action: which === "tap" ? action : cfg.tap_action, hold_action: cfg.hold_action }, action: which },
+        detail: { config: { entity: this._ctlId(), tap_action: which === "tap" ? action : cfg.tap_action, hold_action: cfg.hold_action }, action: which },
       })
     );
   }
@@ -1239,8 +1275,10 @@ class EntityControlCardEditor extends HTMLElement {
         title: "State entity",
         icon: "mdi:state-machine",
         schema: [
-          { name: "entity", selector: { entity: {} } },
-          { name: "attribute", selector: { attribute: {} }, context: { filter_entity: "entity" } },
+          ecIsTemplate(data.state_entity && data.state_entity.entity)
+            ? { name: "entity", selector: { text: { multiline: true } } }
+            : { name: "entity", selector: { entity: {} } },
+          ...(ecIsTemplate(data.state_entity && data.state_entity.entity) ? [] : [{ name: "attribute", selector: { attribute: {} }, context: { filter_entity: "entity" } }]),
         ],
       },
     ];
