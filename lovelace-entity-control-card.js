@@ -21,6 +21,7 @@ const EC_DEFAULTS = {
   show_state: true,
   icon_animation: true,
   show_controls: true,
+  haptic: true,
   height: "100px",
 };
 
@@ -551,8 +552,14 @@ class EntityControlCard extends HTMLElement {
     this._strip = root.querySelector(".strip");
     this._bindTile();
     if (m.strip === "cover") {
-      root.querySelector(".up").addEventListener("click", () => this._call("cover", "open_cover"));
-      root.querySelector(".down").addEventListener("click", () => this._call("cover", "close_cover"));
+      root.querySelector(".up").addEventListener("click", () => {
+        this._haptic();
+        this._call("cover", "open_cover");
+      });
+      root.querySelector(".down").addEventListener("click", () => {
+        this._haptic();
+        this._call("cover", "close_cover");
+      });
     }
     this._iconHidden = cfg.show_icon === false || this._val("icon") === "none";
     this._nameHidden = cfg.name === "" || this._val("name") === "none";
@@ -772,7 +779,10 @@ class EntityControlCard extends HTMLElement {
       const icon = document.createElement(useState ? "ha-state-icon" : "ha-icon");
       if (!useState) icon.setAttribute("icon", it.icon || EC_MODE_ICONS[it.mode] || "mdi:flash");
       b.appendChild(icon);
-      b.addEventListener("click", it.fn);
+      b.addEventListener("click", (ev) => {
+        this._haptic();
+        it.fn(ev);
+      });
       strip.appendChild(b);
       it.el = b;
       it.iconEl = icon;
@@ -901,7 +911,10 @@ class EntityControlCard extends HTMLElement {
         tick.setAttribute("icon", "mdi:check");
         b.appendChild(tick);
       }
-      b.addEventListener("click", () => this._pick(opt));
+      b.addEventListener("click", () => {
+        this._haptic();
+        this._pick(opt);
+      });
       pop.appendChild(b);
     }
     pop.addEventListener("keydown", (e) => {
@@ -1118,6 +1131,7 @@ class EntityControlCard extends HTMLElement {
     if (!g) return;
     this._tile.classList.remove("dragging");
     if (g.dragging) {
+      this._haptic();
       this._commit(this._valueAt(e.clientX));
       return;
     }
@@ -1143,7 +1157,22 @@ class EntityControlCard extends HTMLElement {
   }
 
   /* A quick ripple from the tap to the edges of the tile; the fill follows a moment later. */
+  /* A light tick on the phone (Home Assistant's "haptic" event on the window, which the Companion app turns into a
+     vibration) wherever the card shows a ripple, when a slider is released, and on the strip and list buttons.
+     `haptic: false` turns it off for the card; without it, `--entity-control-card-haptic: false` in the theme does. */
+  _haptic() {
+    const cfg = this._config || {};
+    let on = true;
+    if (cfg.haptic !== undefined && cfg.haptic !== null) on = !(cfg.haptic === false || cfg.haptic === "false");
+    else {
+      const v = getComputedStyle(this).getPropertyValue("--entity-control-card-haptic").trim().toLowerCase();
+      if (v === "false" || v === "0" || v === "off") on = false;
+    }
+    if (on) window.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true }));
+  }
+
   _ripple() {
+    this._haptic();
     const tile = this._tile;
     if (!tile || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
     const rect = tile.getBoundingClientRect();
@@ -1208,6 +1237,7 @@ const EC_LABELS = {
   color: "Color",
   tap_action: "Tap action",
   hold_action: "Hold action",
+  haptic: "Haptic feedback",
   secondary: "Secondary text",
   controls: "Controls",
   type: "Control kind",
@@ -1232,6 +1262,7 @@ const EC_HELPERS = {
   height: "A number (pixels) or any CSS length.",
   color: "Any CSS color. Defaults to the light's own color or the theme's active color.",
   hold_action: "Default: none. Use More info for the stock dialog, or Fire DOM event for a Browser Mod popup.",
+  haptic: "A light tick on a phone (Home Assistant app) when you tap, release the slider or press a button. Off for this card only; a theme can turn it off for all cards.",
 };
 
 class EntityControlCardEditor extends HTMLElement {
@@ -1346,6 +1377,7 @@ class EntityControlCardEditor extends HTMLElement {
         schema: [
           { name: "tap_action", selector: { ui_action: {} } },
           { name: "hold_action", selector: { ui_action: {} } },
+          { name: "haptic", selector: { boolean: {} } },
         ],
       },
     ];
