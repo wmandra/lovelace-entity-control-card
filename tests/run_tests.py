@@ -79,6 +79,28 @@ def run():
         check("fill matches the brightness", js(f"{sr}.querySelector('.fill').style.width") == "50%")
         make("light.dim", name="Lamp", show_state=False)
         check("name override and hidden state", js(f"{sr}.querySelector('.name').textContent") == "Lamp" and js(f"{sr}.querySelector('.state').hidden"))
+        # Styling: normal ha-card look by default, our own variables win when set.
+        css = lambda prop: js(f"getComputedStyle({sr}.querySelector('ha-card')).{prop}")
+        def setvar(name, value):
+            js(f"document.body.style.setProperty('{name}', '{value}')")
+        def clearvar(name):
+            js(f"document.body.style.removeProperty('{name}')")
+        make("light.dim")
+        setvar("--entity-control-card-transition", "0s")  # the background animates, so read the end value at once
+        setvar("--ha-card-background", "rgb(10, 20, 30)")
+        setvar("--ha-card-backdrop-filter", "blur(7px)")
+        setvar("--ha-card-border-width", "0px")
+        check("by default the tile uses the ha-card background", css("backgroundColor") == "rgb(10, 20, 30)", css("backgroundColor"))
+        check("by default the tile uses the ha-card backdrop filter", css("backdropFilter") == "blur(7px)", css("backdropFilter"))
+        check("by default the tile uses the ha-card border width", css("borderTopWidth") == "0px", css("borderTopWidth"))
+        setvar("--entity-control-card-background", "rgb(200, 0, 0)")
+        setvar("--entity-control-card-backdrop-filter", "blur(3px)")
+        setvar("--entity-control-card-border", "2px solid rgb(0, 200, 0)")
+        check("the card's own background variable wins", css("backgroundColor") == "rgb(200, 0, 0)", css("backgroundColor"))
+        check("the card's own backdrop variable wins", css("backdropFilter") == "blur(3px)", css("backdropFilter"))
+        check("the card's own border variable wins", css("borderTopWidth") == "2px" and css("borderTopColor") == "rgb(0, 200, 0)", (css("borderTopWidth"), css("borderTopColor")))
+        for n in ("--ha-card-background", "--ha-card-backdrop-filter", "--ha-card-border-width", "--entity-control-card-background", "--entity-control-card-backdrop-filter", "--entity-control-card-border", "--entity-control-card-transition"):
+            clearvar(n)
         make("light.color")
         check("fill uses the light's own color", "255,0,0" in js(f"{sr}.querySelector('ha-card').style.getPropertyValue('--fill-color')").replace(" ", ""))
         # Every kind of tile fills with its color while it is on.

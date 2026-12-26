@@ -114,7 +114,9 @@ toggle_target: power    # tap switches power instead of play and pause
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) and `--entity-control-card-list-background` (scene list).
+By default the tile looks like any other card: it uses the theme's `ha-card` variables (`--ha-card-background`, `--ha-card-backdrop-filter`, `--ha-card-border-radius`, `--ha-card-border-width`, `--ha-card-border-color`, `--ha-card-box-shadow`). Set any of the card's own variables to give tiles a different look from the other cards, for example a lighter glass in a theme.
+
+CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-border` (a whole border, for example `1px solid rgba(255,255,255,0.5)`), `--entity-control-card-box-shadow`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) and `--entity-control-card-list-background` (scene list).
 
 ## Not built
 

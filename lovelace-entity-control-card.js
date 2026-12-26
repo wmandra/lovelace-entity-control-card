@@ -468,10 +468,12 @@ class EntityControlCard extends HTMLElement {
         :host { display: block; font-family: var(--entity-control-card-font-family, inherit); }
         ha-card {
           display: flex; height: ${height}; overflow: hidden; position: relative; box-sizing: border-box;
-          background: var(--entity-control-card-background, rgba(255,255,255,0.1));
-          -webkit-backdrop-filter: var(--entity-control-card-backdrop-filter, blur(15px) saturate(120%));
-          backdrop-filter: var(--entity-control-card-backdrop-filter, blur(15px) saturate(120%));
+          background: var(--entity-control-card-background, var(--ha-card-background, var(--card-background-color, #1c1c1c)));
+          -webkit-backdrop-filter: var(--entity-control-card-backdrop-filter, var(--ha-card-backdrop-filter, none));
+          backdrop-filter: var(--entity-control-card-backdrop-filter, var(--ha-card-backdrop-filter, none));
           border-radius: var(--entity-control-card-radius, var(--ha-card-border-radius, 12px));
+          border: var(--entity-control-card-border, var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, transparent)));
+          box-shadow: var(--entity-control-card-box-shadow, var(--ha-card-box-shadow, none));
           color: var(--entity-control-card-text-color, var(--primary-text-color));
           transition: background var(--entity-control-card-transition, 0.9s) ease; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
         }
