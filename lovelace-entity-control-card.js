@@ -476,27 +476,27 @@ class EntityControlCard extends HTMLElement {
           border: var(--entity-control-card-border, var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, transparent)));
           box-shadow: var(--entity-control-card-box-shadow, var(--ha-card-box-shadow, none));
           color: var(--entity-control-card-text-color, var(--primary-text-color));
-          transition: background var(--entity-control-card-transition, 0.9s) ease; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+          transition: background var(--entity-control-card-color-transition, var(--entity-control-card-transition, 200ms)) cubic-bezier(0.2, 0, 0, 1); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
         }
         ha-card.unavailable { opacity: 0.5; }
         .tile { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; cursor: pointer; outline: none; touch-action: manipulation; }
         .tile.slider { touch-action: pan-y; }
         .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-color); }
-        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-transition, 0.9s) ease, opacity var(--entity-control-card-transition, 0.9s) ease; pointer-events: none; }
+        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-fill-transition, var(--entity-control-card-transition, 350ms)) cubic-bezier(0.05, 0.7, 0.1, 1), opacity var(--entity-control-card-fill-transition, var(--entity-control-card-transition, 350ms)) cubic-bezier(0.2, 0, 0, 1); pointer-events: none; }
         .fill.off { opacity: 0; }
         .fill.solid { width: 100%; }
-        .tile.tapped .fill:not(.off) { transition-delay: 0.3s; }
+        .tile.tapped .fill:not(.off) { transition-delay: var(--entity-control-card-tap-delay, 0s); }
         .rip { position: absolute; border-radius: 50%; background: var(--entity-control-card-ripple-color, #fff); pointer-events: none; opacity: 0; animation: rip ${EC_RIPPLE_MS}ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
         @keyframes rip { from { transform: scale(0); opacity: 0.35; } to { transform: scale(1); opacity: 0; } }
         .dragging .fill { transition: none; }
         .dragging.stepped .fill { transition: width 0.25s ease; }
         .content { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-width: 0; pointer-events: none; }
-        .icon { flex: none; --mdc-icon-size: 32px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color, currentColor); transition: color var(--entity-control-card-transition, 0.9s) ease; }
+        .icon { flex: none; --mdc-icon-size: 32px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color, currentColor); transition: color var(--entity-control-card-color-transition, var(--entity-control-card-transition, 200ms)) cubic-bezier(0.2, 0, 0, 1); }
         .icon.spin ha-state-icon, .icon.spin ha-icon { animation: ec-spin var(--ec-spin, 0.667s) linear infinite; }
         @keyframes ec-spin { to { transform: rotate(360deg); } }
         .text { min-width: 0; display: flex; flex-direction: column; }
         .name { font-weight: 500; font-size: var(--entity-control-card-name-size, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .state { font-size: var(--entity-control-card-state-size, 13px); opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .state { font-size: var(--entity-control-card-state-size, 13px); color: var(--entity-control-card-secondary-text-color, color-mix(in srgb, currentColor 75%, transparent)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .content.climate { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; box-sizing: border-box; }
         .climate .head { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
         .climate .icon { --mdc-icon-size: 20px; width: 20px; height: 20px; }
@@ -522,6 +522,16 @@ class EntityControlCard extends HTMLElement {
         .strip button { flex: 1; appearance: none; -webkit-appearance: none; background: none; border: 0; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; --mdc-icon-size: 24px; padding: 0; }
         .strip button + button { border-top: 1px solid rgba(255,255,255,0.12); }
         .strip button:active { background: rgba(255,255,255,0.12); }
+        .tile::after { content: ""; position: absolute; inset: 0; background: var(--entity-control-card-hover-color, currentColor); opacity: 0; pointer-events: none; transition: opacity var(--entity-control-card-color-transition, var(--entity-control-card-transition, 200ms)) cubic-bezier(0.2, 0, 0, 1); }
+        @media (hover: hover) {
+          .tile:hover::after { opacity: var(--entity-control-card-hover-opacity, 0.08); }
+          .strip button:hover { background: color-mix(in srgb, var(--entity-control-card-hover-color, currentColor) calc(var(--entity-control-card-hover-opacity, 0.08) * 100%), transparent); }
+          .strip button.active:hover { background: var(--entity-control-card-strip-active, rgba(255,255,255,0.2)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          ha-card, .fill, .icon, .tile::after, .strip button { transition: none !important; }
+          .icon.spin ha-state-icon, .icon.spin ha-icon { animation: none !important; }
+        }
       </style>
       <ha-card>
         <div class="tile ${m.kind}" role="${m.kind === "slider" ? "slider" : "button"}" tabindex="0"${m.kind === "select" ? ' aria-haspopup="listbox"' : ""}>

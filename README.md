@@ -19,9 +19,13 @@ One tile for lights, fans, switches, covers, locks, thermostats, media players a
 
 A tile that is on is filled with its color across the whole tile (a dimmer fills to its level, every other tile fades its fill in and out), for every kind of tile except the option list. The color is the light's own color, then the theme's state color, or `color`.
 
-A tap also sends a quick white ripple out from the spot you touched to the edges of the tile, and the fill follows once the ripple is mostly gone (0.5 s). A press held for half a second (Home Assistant's own hold time) also ripples when the hold is reached, even with no `hold_action`, and is not then also a tap. The ripple is skipped for drags on a slider and when the device asks for reduced motion. Its color is `--entity-control-card-ripple-color` (default white).
+A tap also sends a quick white ripple out from the spot you touched to the edges of the tile, and the fill follows (after `--entity-control-card-tap-delay`, default 0). A press held for half a second (Home Assistant's own hold time) also ripples when the hold is reached, even with no `hold_action`, and is not then also a tap. The ripple is skipped for drags on a slider and when the device asks for reduced motion. Its color is `--entity-control-card-ripple-color` (default white).
 
 Everything is drawn inside the card (frosted background through `backdrop-filter`), so it does not depend on card-mod reaching into another card's internals.
+
+## Motion and reduced motion
+
+Timing follows Material 3: the fill takes 350ms (the width with the emphasized-decelerate curve, its opacity with the standard curve) and the card background and icon color 200ms. When the device asks for reduced motion (`prefers-reduced-motion: reduce`) every transition is instant (the end state is the same), the fan icon does not spin, and the ripple is skipped.
 
 ## Install
 
@@ -117,7 +121,7 @@ toggle_target: power    # tap switches power instead of play and pause
 
 By default the tile looks like any other card: it uses the theme's `ha-card` variables (`--ha-card-background`, `--ha-card-backdrop-filter`, `--ha-card-border-radius`, `--ha-card-border-width`, `--ha-card-border-color`, `--ha-card-box-shadow`). Set any of the card's own variables to give tiles a different look from the other cards, for example a lighter glass in a theme.
 
-CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-border` (a whole border, for example `1px solid rgba(255,255,255,0.5)`), `--entity-control-card-box-shadow`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-transition` (animation time, default 0.9s), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) `--entity-control-card-list-background` (scene list) and `--entity-control-card-haptic` (`false` turns the haptic tick off, see `haptic`).
+CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-border` (a whole border, for example `1px solid rgba(255,255,255,0.5)`), `--entity-control-card-box-shadow`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-fill-transition` (the fill, default 350ms), `--entity-control-card-color-transition` (the card background and the icon color, default 200ms), `--entity-control-card-transition` (the old single animation time; used for both when the two above are not set), `--entity-control-card-tap-delay` (wait before a tile that is on fills after a tap, default 0), `--entity-control-card-hover-color` and `--entity-control-card-hover-opacity` (the tint under a mouse pointer, default the text color at 0.08; it never shows on a touch screen), `--entity-control-card-secondary-text-color` (the state line; default is the text color at 75%), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) `--entity-control-card-list-background` (scene list) and `--entity-control-card-haptic` (`false` turns the haptic tick off, see `haptic`).
 
 ## Not built
 
