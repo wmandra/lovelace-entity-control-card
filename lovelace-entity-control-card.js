@@ -482,7 +482,7 @@ class EntityControlCard extends HTMLElement {
         .tile { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; cursor: pointer; outline: none; touch-action: manipulation; }
         .tile.slider { touch-action: pan-y; }
         .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-color); }
-        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-fill-transition, var(--entity-control-card-transition, 350ms)) cubic-bezier(0.05, 0.7, 0.1, 1), opacity var(--entity-control-card-fill-transition, var(--entity-control-card-transition, 350ms)) cubic-bezier(0.2, 0, 0, 1); pointer-events: none; }
+        .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fill-color); opacity: var(--entity-control-card-fill-opacity, 0.55); transition: width var(--entity-control-card-fill-transition, var(--entity-control-card-transition, 500ms)) cubic-bezier(0.05, 0.7, 0.1, 1), opacity var(--entity-control-card-fill-transition, var(--entity-control-card-transition, 500ms)) cubic-bezier(0.2, 0, 0, 1); pointer-events: none; }
         .fill.off { opacity: 0; }
         .fill.solid { width: 100%; }
         .tile.tapped .fill:not(.off) { transition-delay: var(--entity-control-card-tap-delay, 0s); }

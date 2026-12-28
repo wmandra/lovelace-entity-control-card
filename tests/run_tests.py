@@ -892,7 +892,7 @@ def run():
             clearvar(v)
         dur = lambda sel, prop="transitionDuration": js(f"getComputedStyle({sr}.querySelector('{sel}')).{prop}")
         make("switch.rain")
-        check("fill and fill opacity take 350ms by default", dur(".fill") == "0.35s, 0.35s", dur(".fill"))
+        check("fill and fill opacity take 500ms by default", dur(".fill") == "0.5s, 0.5s", dur(".fill"))
         check("the card background takes 200ms by default", dur("ha-card") == "0.2s", dur("ha-card"))
         check("the icon color takes 200ms by default", dur(".icon") == "0.2s", dur(".icon"))
         check("the fill width uses the emphasized-decelerate curve", "cubic-bezier(0.05, 0.7, 0.1, 1)" in dur(".fill", "transitionTimingFunction"), dur(".fill", "transitionTimingFunction"))
