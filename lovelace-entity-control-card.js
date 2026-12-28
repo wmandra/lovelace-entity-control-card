@@ -98,6 +98,49 @@ function ecStateSource(config) {
   return null;
 }
 
+/* players: a media player tile that follows the first player whose rules match.
+   players:
+     - entity: media_player.appletv
+       icon: mdi:apple            # optional; name: also allowed
+       when: { state_not: "off" } # one rule or a list that must all match
+   Rule keys: entity (default: the player), attribute, state, state_not (a value or a list).
+   A player without `when` always matches. The same rules as media-switcher-card. */
+function ecRules(when, own, where) {
+  if (when === undefined || when === null) return [];
+  return (Array.isArray(when) ? when : [when]).map((c, i) => {
+    if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error(`'players' ${where} rule ${i + 1} must be an object`);
+    const entity = c.entity === undefined ? own : c.entity;
+    if (typeof entity !== "string" || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(entity)) throw new Error(`'players' ${where} rule ${i + 1} has an invalid 'entity'`);
+    const hasState = c.state !== undefined && c.state !== null;
+    const hasNot = c.state_not !== undefined && c.state_not !== null;
+    if (!hasState && !hasNot) throw new Error(`'players' ${where} rule ${i + 1} needs 'state' or 'state_not'`);
+    if (c.attribute !== undefined && (typeof c.attribute !== "string" || !c.attribute)) throw new Error(`'players' ${where} rule ${i + 1}: 'attribute' must be a name`);
+    const arr = (v) => (Array.isArray(v) ? v : [v]).map(String);
+    return { entity, attribute: c.attribute, state: hasState ? arr(c.state) : undefined, state_not: hasNot ? arr(c.state_not) : undefined };
+  });
+}
+
+function ecPlayers(config) {
+  if (config.players === undefined) return null;
+  if (!Array.isArray(config.players) || !config.players.length) throw new Error("'players' must be a list of media players");
+  if (ecDomain(config.entity) !== "media_player") throw new Error("'players' needs a media_player 'entity'");
+  return config.players.map((entry, i) => {
+    const p = typeof entry === "string" ? { entity: entry } : entry;
+    const where = `player ${i + 1}`;
+    if (!p || typeof p !== "object" || typeof p.entity !== "string" || !/^media_player\.[a-z0-9_]+$/.test(p.entity)) throw new Error(`'players' ${where} needs an 'entity' that is a media_player`);
+    for (const k of ["icon", "name"]) if (p[k] !== undefined && typeof p[k] !== "string") throw new Error(`'players' ${where} '${k}' must be text`);
+    return { entity: p.entity, icon: p.icon || undefined, name: p.name || undefined, when: ecRules(p.when, p.entity, where) };
+  });
+}
+
+function ecRuleMatches(c, states) {
+  const st = states && states[c.entity];
+  const actual = st ? (c.attribute ? st.attributes[c.attribute] : st.state) : undefined;
+  if (c.state && !(actual !== undefined && c.state.includes(String(actual)))) return false;
+  if (c.state_not && actual !== undefined && c.state_not.includes(String(actual))) return false;
+  return true;
+}
+
 const EC_ATTR_OFF = new Set(["off", "closed", "unavailable", "unknown", "idle", "standby", "none", "false", "0", ""]);
 
 /* Templates (name, icon, secondary) work on control_type none tiles and on media players. */
@@ -328,8 +371,10 @@ class EntityControlCard extends HTMLElement {
     if (config.toggle_target !== undefined && !["playback", "power"].includes(config.toggle_target)) {
       throw new Error("'toggle_target' must be playback or power");
     }
+    const players = ecPlayers(config);
     if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
     this._config = { ...config };
+    this._players = players;
     this._built = false;
     if (this._hass) this._syncTemplates();
     if (this._hass) this._build();
@@ -359,8 +404,19 @@ class EntityControlCard extends HTMLElement {
 
   /* ----- templates ----- */
 
+  /* The first player whose rules match (players: option), or null. */
+  _activePlayer() {
+    const list = this._players;
+    if (!list || !this._hass) return null;
+    return list.find((p) => p.when.every((c) => ecRuleMatches(c, this._hass.states))) || null;
+  }
+
   /* The value of name, icon or secondary: the rendered text of a template, or the config value. */
   _val(field) {
+    if (field === "icon" || field === "name") {
+      const p = this._activePlayer();
+      if (p && p[field]) return p[field];
+    }
     const v = this._config[field];
     if (!ecIsTemplate(v) || !ecTemplatesOn(this._config)) return v;
     const t = this._tpl && this._tpl[field];
@@ -376,6 +432,8 @@ class EntityControlCard extends HTMLElement {
 
   /* The state entity with any template rendered; null while a template has no result yet. */
   _stateSource() {
+    const player = this._activePlayer();
+    if (player) return { entity: player.entity };
     const text = this._srcText();
     if (!text) return null;
     const raw = this._config.state_entity;

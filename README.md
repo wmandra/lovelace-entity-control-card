@@ -169,6 +169,29 @@ Edit templates in YAML: the visual editor's icon picker does not take template t
 
 ## One media button for several players
 
+The simplest way is `players`, the same list and rules as `media-switcher-card`:
+
+```yaml
+type: custom:entity-control-card
+entity: media_player.master_bedroom_alexa
+name: Media
+players:
+  - entity: media_player.master_bedroom_appletv
+    icon: mdi:apple
+    when:
+      state_not: "off"
+  - entity: media_player.spotify_sysop
+    icon: mdi:spotify
+    when:
+      state: playing
+  - entity: media_player.master_bedroom_alexa
+    icon: mdi:cast
+```
+
+The first player whose `when` rules match drives the tile, exactly as a media-player `state_entity` does (title, volume text, colors, buttons, tap and `more-info`). A player may also set its own `name` and `icon`. A player with no `when` always matches, so put the fallback last; if nothing matches the tile is the main `entity` (or `state_entity`). A `when` is one rule or a list that must all match; a rule has `state` or `state_not` (a value or a list), optionally an `attribute` and an `entity` (default: the player itself). `players` needs a media player `entity`, and the visual editor keeps the list but does not edit it yet, so write it in YAML.
+
+The template way, still supported:
+
 On a media player tile, `state_entity` can name another media player, or be a template that returns one:
 
 ```yaml
