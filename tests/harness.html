@@ -58,5 +58,18 @@
     await new Promise((r) => setTimeout(r, 100));
     return card;
   };
+  window.makeBadge = async (config) => {
+    const host = document.getElementById("host");
+    host.innerHTML = "";
+    window.calls.length = 0;
+    window.actions.length = 0;
+    const b = document.createElement("entity-control-badge");
+    b.addEventListener("hass-action", (e) => window.actions.push(e.detail));
+    b.setConfig(config);
+    host.appendChild(b);
+    b.hass = makeHass();
+    await new Promise((r) => setTimeout(r, 60));
+    return b;
+  };
 </script>
 <script src="../lovelace-entity-control-card.js"></script>

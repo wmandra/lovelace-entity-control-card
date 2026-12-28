@@ -188,7 +188,7 @@ players:
     icon: mdi:cast
 ```
 
-The first player whose `when` rules match drives the tile, exactly as a media-player `state_entity` does (title, volume text, colors, buttons, tap and `more-info`). A player may also set its own `name` and `icon`. A player with no `when` always matches, so put the fallback last; if nothing matches the tile is the main `entity` (or `state_entity`). A `when` is one rule or a list that must all match; a rule has `state` or `state_not` (a value or a list), optionally an `attribute` and an `entity` (default: the player itself). `players` needs a media player `entity`, and the visual editor keeps the list but does not edit it yet, so write it in YAML.
+The first player whose `when` rules match drives the tile, exactly as a media-player `state_entity` does (title, volume text, colors, buttons, tap and `more-info`). A player may also set its own `name` and `icon`. A player with no `icon` shows its own entity's icon (not the tile's `icon`); the tile's icon only applies when no player matches. A player with no `when` always matches, so put the fallback last; if nothing matches the tile is the main `entity` (or `state_entity`). A `when` is one rule or a list that must all match; a rule has `state` or `state_not` (a value or a list), optionally an `attribute` and an `entity` (default: the player itself). `players` needs a media player `entity`, and the visual editor keeps the list but does not edit it yet, so write it in YAML.
 
 The template way, still supported:
 
@@ -205,3 +205,27 @@ state_entity: >-
 ```
 
 When it gives a media player that exists, that player drives the tile: the title, artist and volume text, the colors, the volume buttons or slider, and the default tap (play or pause) and `more-info`. The name and icon still come from `entity` (or your `name` and `icon`, which can be templates). If the template has no result yet, or returns something that is not an existing media player, the tile uses `entity`. An explicit `tap_action` or `hold_action` (`navigate`, `perform-action`, `fire-dom-event` for a pop-in) runs as configured. In the visual editor a templated state entity is a plain text field.
+
+## Badge (`custom:entity-control-badge`)
+
+A small pill for a view's badge row, from the same file (nothing more to install). The icon, its colour and the text each come from their own template, so you can drive them from one sensor or from three.
+
+```yaml
+badges:
+  - type: custom:entity-control-badge
+    state: "{{ states('sensor.weather_badge') }}"             # the text
+    icon: "{{ state_attr('sensor.weather_badge', 'icon') }}"  # an icon name
+    color: "{{ state_attr('sensor.weather_badge', 'color') }}" # the icon's colour
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `entity` | | Optional. Without `state` the badge shows this entity's state (as Home Assistant formats it) and, without `icon`, its icon. `entity` is also available inside templates. |
+| `state` | the entity's state | The text. Plain text or a template; blank until the first result arrives. |
+| `icon` | the entity's icon | An icon name such as `mdi:water`, or a template. No icon at all hides the icon. |
+| `color` | the theme text colour | The icon's colour: a CSS colour or a template that gives one. An empty result goes back to the default. |
+| `transparent` | `false` | `true` removes the pill's background. |
+| `tap_action` | `more-info` with an entity, otherwise `none` | Any Home Assistant action, including `navigate` and `fire-dom-event`. |
+| `hold_action` | `none` | Same. A long press runs this and is not also a tap. |
+
+It is a normal pill that follows the theme: `--ha-badge-size` (default 36px) and `--ha-badge-border-radius` size it, and the background, border and shadow come from the `--ha-card-*` variables. `visibility` rules work as for any badge. The badge appears in Home Assistant's badge picker, and its editor is the standard form (templates go in the text fields).

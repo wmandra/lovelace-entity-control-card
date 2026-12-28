@@ -1526,6 +1526,283 @@ class EntityControlCardEditor extends HTMLElement {
 
 if (!customElements.get("entity-control-card-editor")) customElements.define("entity-control-card-editor", EntityControlCardEditor);
 
+/*
+ * entity-control-badge: the same templates and actions as the tile, as a small pill for a view's badge row.
+ *
+ *   type: custom:entity-control-badge
+ *   entity: sensor.x        # optional; without `state` the badge shows the entity's own state
+ *   state: "{{ ... }}"      # the text (a template or plain text)
+ *   icon: "{{ ... }}"       # an icon name (a template or plain text); else the entity's icon
+ *   color: "{{ ... }}"      # the icon's colour (a template or a CSS colour); empty means the theme colour
+ *   transparent: false      # true removes the pill's background
+ *   tap_action / hold_action
+ */
+const EC_BADGE_FIELDS = ["state", "icon", "color"];
+const EC_BADGE_HOLD_MS = 500;
+
+class EntityControlBadge extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._tpl = {};
+    this._holdTimer = null;
+    this._held = false;
+    this._icon = null;
+  }
+
+  static getStubConfig(hass, entities) {
+    return { type: "custom:entity-control-badge", entity: (entities && entities[0]) || "" };
+  }
+
+  static getConfigForm() {
+    const labels = { entity: "Entity", state: "State text", icon: "Icon", color: "Icon colour", transparent: "No background", tap_action: "Tap action", hold_action: "Hold action" };
+    const helpers = {
+      state: "Plain text or a template. Empty shows the entity's own state.",
+      icon: "An icon name such as mdi:water, or a template. Empty uses the entity's icon.",
+      color: "A CSS colour, or a template that gives one. Empty uses the theme colour.",
+    };
+    return {
+      schema: [
+        { name: "entity", selector: { entity: {} } },
+        { name: "state", selector: { text: {} } },
+        { name: "icon", selector: { text: {} } },
+        { name: "color", selector: { text: {} } },
+        { name: "transparent", selector: { boolean: {} } },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+      ],
+      computeLabel: (item) => labels[item.name] || item.name,
+      computeHelper: (item) => helpers[item.name],
+    };
+  }
+
+  setConfig(config) {
+    if (!config || typeof config !== "object") throw new Error("entity-control-badge: invalid configuration.");
+    if (config.entity !== undefined && config.entity !== null && config.entity !== "" && (typeof config.entity !== "string" || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(config.entity))) {
+      throw new Error("entity-control-badge: 'entity' must be an entity id such as sensor.temperature.");
+    }
+    for (const k of EC_BADGE_FIELDS) {
+      if (config[k] !== undefined && config[k] !== null && typeof config[k] !== "string") throw new Error(`entity-control-badge: '${k}' must be text or a template.`);
+    }
+    if (config.transparent !== undefined && typeof config.transparent !== "boolean") throw new Error("entity-control-badge: 'transparent' must be true or false.");
+    for (const k of ["tap_action", "hold_action"]) {
+      if (config[k] !== undefined && (!config[k] || typeof config[k] !== "object" || Array.isArray(config[k]))) throw new Error(`entity-control-badge: '${k}' must be an action.`);
+    }
+    this._config = { ...config, entity: config.entity || undefined };
+    this._icon = null;
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host{display:inline-block;vertical-align:top}
+        .b{box-sizing:border-box;display:flex;align-items:center;gap:8px;height:var(--ha-badge-size,36px);padding:0 12px 0 8px;border-radius:var(--ha-badge-border-radius,calc(var(--ha-badge-size,36px) / 2));background:var(--ha-card-background,var(--card-background-color,#1c1c1c));border:var(--ha-card-border-width,1px) var(--ha-card-border-style,solid) var(--ha-card-border-color,var(--divider-color,transparent));box-shadow:var(--ha-card-box-shadow,none);-webkit-backdrop-filter:var(--ha-card-backdrop-filter,none);backdrop-filter:var(--ha-card-backdrop-filter,none);color:var(--primary-text-color);font-size:14px;font-weight:500;line-height:1;white-space:nowrap;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:default}
+        .b.act{cursor:pointer}
+        .b.plain{background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+        .b.noic{padding-left:12px}
+        .b.notx{padding:0 8px}
+        .b:focus-visible{outline:2px solid var(--primary-color)}
+        .ic{display:flex;align-items:center;--mdc-icon-size:20px;color:var(--ec-badge-color,inherit)}
+        [hidden]{display:none!important}
+      </style>
+      <div class="b" role="button" tabindex="0"><span class="ic" hidden></span><span class="tx" hidden></span></div>`;
+    this._el = this.shadowRoot.querySelector(".b");
+    this._iconEl = this.shadowRoot.querySelector(".ic");
+    this._txEl = this.shadowRoot.querySelector(".tx");
+    this._bind();
+    this._syncTemplates();
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._syncTemplates();
+    this._update();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  connectedCallback() {
+    this._syncTemplates();
+  }
+
+  disconnectedCallback() {
+    this._dropTemplates();
+    clearTimeout(this._holdTimer);
+  }
+
+  /* ----- templates ----- */
+
+  _dropTemplates() {
+    for (const t of Object.values(this._tpl || {})) {
+      t.dead = true;
+      Promise.resolve(t.unsub).then((u) => typeof u === "function" && u()).catch(() => {});
+    }
+    this._tpl = {};
+  }
+
+  _syncTemplates() {
+    const cfg = this._config;
+    const conn = this._hass && this._hass.connection;
+    if (!cfg || !conn || !conn.subscribeMessage || !this.isConnected) return;
+    for (const field of EC_BADGE_FIELDS) {
+      const want = ecIsTemplate(cfg[field]) ? cfg[field] : null;
+      const cur = this._tpl[field];
+      if (cur && cur.template === want && cur.entity === cfg.entity) continue;
+      if (cur) {
+        cur.dead = true;
+        Promise.resolve(cur.unsub).then((u) => typeof u === "function" && u()).catch(() => {});
+        delete this._tpl[field];
+      }
+      if (!want) continue;
+      const rec = { template: want, entity: cfg.entity, value: undefined, dead: false, unsub: null };
+      this._tpl[field] = rec;
+      rec.unsub = conn.subscribeMessage(
+        (msg) => {
+          if (rec.dead) return;
+          rec.value = msg && msg.result !== undefined && msg.result !== null ? String(msg.result).trim() : "";
+          this._update();
+        },
+        { type: "render_template", template: want, variables: { entity: cfg.entity || "" }, report_errors: false }
+      );
+      if (rec.unsub && rec.unsub.catch) rec.unsub.catch(() => { rec.value = ""; });
+    }
+  }
+
+  /* The rendered text of a template, or the plain config value. */
+  _val(field) {
+    const v = this._config[field];
+    if (!ecIsTemplate(v)) return typeof v === "string" ? v.trim() : "";
+    const t = this._tpl[field];
+    return t && typeof t.value === "string" ? t.value : "";
+  }
+
+  /* ----- display ----- */
+
+  _update() {
+    if (!this._config || !this._el) return;
+    const cfg = this._config;
+    const st = cfg.entity && this._hass && this._hass.states ? this._hass.states[cfg.entity] : undefined;
+    this._el.classList.toggle("plain", cfg.transparent === true);
+    this._el.classList.toggle("act", this._hasAction("tap") || this._hasAction("hold"));
+
+    let text = "";
+    if (cfg.state !== undefined && cfg.state !== null && cfg.state !== "") text = this._val("state");
+    else if (st) {
+      const unit = st.attributes && st.attributes.unit_of_measurement;
+      text = this._hass.formatEntityState ? this._hass.formatEntityState(st) : `${st.state}${unit ? ` ${unit}` : ""}`;
+    }
+    this._txEl.textContent = text;
+    this._txEl.hidden = !text;
+
+    const name = this._val("icon");
+    const wantState = Boolean(!name && st && customElements.get("ha-state-icon"));
+    let key = name || (st && st.attributes && st.attributes.icon) || "";
+    const kind = wantState ? "state" : key ? "plain" : "none";
+    if (kind === "none") {
+      this._iconEl.hidden = true;
+      if (this._icon) {
+        this._icon.remove();
+        this._icon = null;
+      }
+    } else {
+      if (this._icon && this._icon.getAttribute("data-kind") !== kind) {
+        this._icon.remove();
+        this._icon = null;
+      }
+      if (!this._icon) {
+        this._icon = document.createElement(kind === "state" ? "ha-state-icon" : "ha-icon");
+        this._icon.setAttribute("data-kind", kind);
+        this._iconEl.appendChild(this._icon);
+      }
+      if (kind === "state") {
+        this._icon.hass = this._hass;
+        this._icon.stateObj = st;
+      } else this._icon.setAttribute("icon", key);
+      this._iconEl.hidden = false;
+    }
+    const color = this._val("color");
+    if (color) this._iconEl.style.setProperty("--ec-badge-color", color);
+    else this._iconEl.style.removeProperty("--ec-badge-color");
+    this._el.classList.toggle("noic", this._iconEl.hidden);
+    this._el.classList.toggle("notx", this._txEl.hidden && !this._iconEl.hidden);
+    if (text) this._el.setAttribute("aria-label", text);
+    else this._el.removeAttribute("aria-label");
+  }
+
+  /* ----- actions ----- */
+
+  _actionOf(which) {
+    const cfg = this._config;
+    if (which === "tap") return cfg.tap_action || (cfg.entity ? { action: "more-info" } : { action: "none" });
+    return cfg.hold_action || { action: "none" };
+  }
+
+  _hasAction(which) {
+    const name = this._actionOf(which).action || "none";
+    if (name === "none") return false;
+    return !(!this._config.entity && (name === "toggle" || name === "more-info"));
+  }
+
+  _action(which) {
+    if (!this._hasAction(which)) return;
+    const cfg = this._config;
+    const action = this._actionOf(which);
+    this.dispatchEvent(
+      new CustomEvent("hass-action", {
+        bubbles: true,
+        composed: true,
+        detail: { config: { entity: cfg.entity, tap_action: which === "tap" ? action : cfg.tap_action, hold_action: cfg.hold_action }, action: which },
+      })
+    );
+  }
+
+  _bind() {
+    const el = this._el;
+    el.addEventListener("pointerdown", (e) => {
+      this._held = false;
+      this._start = { x: e.clientX, y: e.clientY };
+      clearTimeout(this._holdTimer);
+      if (!this._hasAction("hold")) return;
+      this._holdTimer = setTimeout(() => {
+        this._held = true;
+        this._action("hold");
+      }, EC_BADGE_HOLD_MS);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (this._start && Math.hypot(e.clientX - this._start.x, e.clientY - this._start.y) > EC_DRAG_PX) clearTimeout(this._holdTimer);
+    });
+    for (const t of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(t, () => clearTimeout(this._holdTimer));
+    el.addEventListener("contextmenu", (e) => {
+      if (this._hasAction("hold")) e.preventDefault();
+    });
+    el.addEventListener("click", () => {
+      if (this._held) {
+        this._held = false;
+        return;
+      }
+      this._action("tap");
+    });
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this._action("tap");
+      }
+    });
+  }
+}
+
+if (!customElements.get("entity-control-badge")) customElements.define("entity-control-badge", EntityControlBadge);
+
+window.customBadges = window.customBadges || [];
+if (!window.customBadges.some((c) => c.type === "entity-control-badge")) {
+  window.customBadges.push({
+    type: "entity-control-badge",
+    name: "Entity Control Badge",
+    description: "A small pill with an icon and a line of text. The text, icon and icon colour can be templates.",
+    documentationURL: "https://github.com/wmandra/lovelace-entity-control-card",
+  });
+}
+
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "entity-control-card")) {
   window.customCards.push({
