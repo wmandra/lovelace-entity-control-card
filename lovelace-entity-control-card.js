@@ -1550,8 +1550,12 @@ class EntityControlBadge extends HTMLElement {
     this._icon = null;
   }
 
+  /* The picker previews the badge with a sensor: one that has a unit if there is one, else any sensor, else the first entity offered. */
   static getStubConfig(hass, entities) {
-    return { type: "custom:entity-control-badge", entity: (entities && entities[0]) || "" };
+    const states = (hass && hass.states) || {};
+    const sensors = Object.keys(states).filter((e) => e.startsWith("sensor."));
+    const id = sensors.find((e) => states[e] && states[e].attributes && states[e].attributes.unit_of_measurement) || sensors[0] || (entities && entities[0]) || "";
+    return { type: "custom:entity-control-badge", entity: id };
   }
 
   static getConfigForm() {
@@ -1799,6 +1803,7 @@ if (!window.customBadges.some((c) => c.type === "entity-control-badge")) {
     type: "entity-control-badge",
     name: "Entity Control Badge",
     description: "A small pill with an icon and a line of text. The text, icon and icon colour can be templates.",
+    preview: true,
     documentationURL: "https://github.com/wmandra/lovelace-entity-control-card",
   });
 }
@@ -1809,6 +1814,7 @@ if (!window.customCards.some((c) => c.type === "entity-control-card")) {
     type: "entity-control-card",
     name: "Entity Control Card",
     description: "One tile for lights, fans, switches, covers, thermostats, media players and scene selectors, chosen by the entity's domain.",
+    preview: true,
     documentationURL: "https://github.com/wmandra/lovelace-entity-control-card",
   });
 }

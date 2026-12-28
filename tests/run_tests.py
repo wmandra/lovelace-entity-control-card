@@ -863,7 +863,14 @@ def run():
         check("badge: the pill is 36px high and fully round", js(f"(() => {{ const s = getComputedStyle({bsr}.querySelector('.b')); return [s.height, s.borderTopLeftRadius]; }})()") == ["36px", "18px"])
         js("() => { document.querySelector('entity-control-badge').style.setProperty('--ha-badge-size', '44px'); }")
         check("badge: --ha-badge-size sizes it", js(f"getComputedStyle({bsr}.querySelector('.b')).height") == "44px")
-        check("badge: registered as a badge and a stub config", js("() => [window.customBadges.some(b => b.type === 'entity-control-badge'), customElements.get('entity-control-badge').getStubConfig({}, ['sensor.hum']), customElements.get('entity-control-badge').getStubConfig({})]") == [True, {"type": "custom:entity-control-badge", "entity": "sensor.hum"}, {"type": "custom:entity-control-badge", "entity": ""}])
+        check("badge: registered as a badge, with a preview", js("() => window.customBadges.some(b => b.type === 'entity-control-badge' && b.preview === true)"))
+        stubs = js("""() => { const B = customElements.get('entity-control-badge'); return [
+            B.getStubConfig({states: {'light.a': {state: 'on', attributes: {}}, 'sensor.plain': {state: 'x', attributes: {}}, 'sensor.temp': {state: '70', attributes: {unit_of_measurement: '\u00b0F'}}}}, ['light.a']),
+            B.getStubConfig({states: {'light.a': {state: 'on', attributes: {}}, 'sensor.plain': {state: 'x', attributes: {}}}}, ['light.a']),
+            B.getStubConfig({states: {'light.a': {state: 'on', attributes: {}}}}, ['light.a']),
+            B.getStubConfig({}), B.getStubConfig()]; }""")
+        check("badge: the stub (and so the picker preview) is a sensor, one with a unit first", stubs == [{"type": "custom:entity-control-badge", "entity": "sensor.temp"}, {"type": "custom:entity-control-badge", "entity": "sensor.plain"}, {"type": "custom:entity-control-badge", "entity": "light.a"}, {"type": "custom:entity-control-badge", "entity": ""}, {"type": "custom:entity-control-badge", "entity": ""}], stubs)
+        check("card: registered with a preview, and the stub is a light", js("() => [window.customCards.some(c => c.type === 'entity-control-card' && c.preview === true), customElements.get('entity-control-card').getStubConfig({states: {'switch.a': {}, 'light.b': {}}}), customElements.get('entity-control-card').getStubConfig({states: {}})]") == [True, {"entity": "light.b"}, {"entity": "light.example"}])
         form = js("() => { const f = customElements.get('entity-control-badge').getConfigForm(); return [f.schema.map(x => x.name), f.computeLabel({name: 'color'}), f.computeHelper({name: 'color'}) !== undefined]; }")
         check("badge: its editor form lists the fields", form == [["entity", "state", "icon", "color", "transparent", "tap_action", "hold_action"], "Icon colour", True], form)
         for bad in [{"entity": "bad"}, {"entity": 5}, {"state": 3}, {"icon": {}}, {"color": True}, {"transparent": "yes"}, {"tap_action": "more-info"}, {"hold_action": []}]:
