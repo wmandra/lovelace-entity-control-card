@@ -712,7 +712,10 @@ class EntityControlCard extends HTMLElement {
     const sec = this._val("secondary");
     this._stateEl.textContent = typeof sec === "string" && sec !== "auto" && sec !== "none" ? sec : src && m.kind !== "select" ? srcText : cfg.entity ? this._stateText(stateObj, value, isOn) : "";
 
-    if (!this._iconHidden) this._renderIcon(rewired ? this._mainObj() || stateObj : stateObj, rewired);
+    /* A winning player with no icon of its own shows its own entity's icon, not the tile's. */
+    const winner = this._activePlayer();
+    const ownObj = winner && !winner.icon && this._hass && this._hass.states && this._hass.states[winner.entity];
+    if (!this._iconHidden) this._renderIcon(ownObj || (rewired ? this._mainObj() || stateObj : stateObj), rewired, Boolean(ownObj));
     this._updateStrip(stateObj);
     const animate = !src && m.domain === "fan" && cfg.icon_animation !== false && stateObj.state === "on" && on;
     this._iconEl.classList.toggle("spin", animate);
@@ -759,10 +762,10 @@ class EntityControlCard extends HTMLElement {
     return vol !== null ? `${text} · ${vol}%` : text;
   }
 
-  _renderIcon(stateObj, rewired) {
-    const cfg = { ...this._config, icon: this._val("icon") };
+  _renderIcon(stateObj, rewired, own) {
+    const cfg = { ...this._config, icon: own ? "" : this._val("icon") };
     const key = cfg.icon || (stateObj.attributes && stateObj.attributes.icon) || "";
-    const wantState = Boolean(cfg.entity && !((rewired || this._stateSource()) && this._mode.kind !== "climate") && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon"));
+    const wantState = Boolean(cfg.entity && (own || !((rewired || this._stateSource()) && this._mode.kind !== "climate")) && !cfg.icon && !EC_PLAIN_ICON_DOMAINS.includes(this._mode.domain) && customElements.get("ha-state-icon"));
     if (this._icon && (this._icon.getAttribute("data-kind") === "state") !== wantState) {
       this._icon.remove();
       this._icon = null;

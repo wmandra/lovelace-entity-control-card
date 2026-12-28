@@ -774,7 +774,7 @@ def run():
 
         # 20b. players: the tile follows the first player whose rules match
         js("""() => { window.states['media_player.atv'] = {state: 'off', attributes: {friendly_name: 'Apple TV', supported_features: 1028}};
-            window.states['media_player.sp'] = {state: 'playing', attributes: {friendly_name: 'Spotify', source: 'Kitchen', media_title: 'So What', supported_features: 1028}}; }""")
+            window.states['media_player.sp'] = {state: 'playing', attributes: {friendly_name: 'Spotify', icon: 'mdi:speaker-wireless', source: 'Kitchen', media_title: 'So What', supported_features: 1028}}; }""")
         refresh = lambda: js("() => { document.querySelector('entity-control-card').hass = makeHass(); }")
         picon = lambda: js(f"{sr}.querySelector('.icon ha-icon').getAttribute('icon')")
         pl = [
@@ -805,7 +805,18 @@ def run():
         make("media_player.off", players=[{"entity": "media_player.atv", "when": {"state_not": "off"}}], icon="mdi:main")
         check("players: no match means the tile is the main entity, with its own icon", picon() == "mdi:main" and "So What" not in media_probe()["state"], [picon(), media_probe()])
         make("media_player.off", icon="mdi:main", name="Media", players=[{"entity": "media_player.sp", "name": "Kitchen music"}])
-        check("players: a player's name replaces the tile's; with no icon of its own the tile's icon stays", media_probe()["name"] == "Kitchen music" and picon() == "mdi:main", [media_probe(), picon()])
+        check("players: a player's name replaces the tile's", media_probe()["name"] == "Kitchen music", media_probe())
+        check("players: with no icon of its own, the winning player shows its own entity's icon, not the tile's", picon() == "mdi:speaker-wireless", picon())
+        make("media_player.off", icon="mdi:main", players=[{"entity": "media_player.sp", "icon": "mdi:spotify"}])
+        check("players: a player's icon option beats its own entity's icon", picon() == "mdi:spotify", picon())
+        make("media_player.off", icon="mdi:main", players=[{"entity": "media_player.atv", "when": {"state_not": "off"}}, {"entity": "media_player.sp", "icon": ""}])
+        check("players: an empty player icon counts as no icon", picon() == "mdi:speaker-wireless", picon())
+        make("media_player.off", icon="mdi:main", players=[{"entity": "media_player.atv", "when": {"state_not": "off"}}])
+        check("players: with no winner the tile's icon applies", picon() == "mdi:main", picon())
+        make("media_player.off", icon="mdi:main", players=[{"entity": "media_player.gone"}])
+        check("players: a player that does not exist falls back to the tile's icon", picon() == "mdi:main", picon())
+        make("media_player.off", icon="mdi:main", players=[{"entity": "media_player.atv"}])
+        check("players: a player whose entity has no icon attribute shows the media player default", picon() not in ("mdi:main", ""), picon())
         make("media_player.off", name="Media", players=[{"entity": "media_player.sp"}])
         check("players: no player name keeps the tile's name", media_probe()["name"] == "Media", media_probe())
         make("media_player.off", players=["media_player.sp"])
