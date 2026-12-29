@@ -312,6 +312,431 @@ const EC_ICONS = {
 
 /* ---------- the card ---------- */
 
+/* ---------- popup layout (layout: popup, or popup_mode: true) ----------
+ * The body of a more-info style dialog for a light, fan or cover: the state in big text, a tall
+ * vertical control, mode buttons and presets. It draws no background of its own, so it sits on a
+ * Browser Mod popup (or any dialog). Other domains keep the normal tile. */
+const EC_POP_DOMAINS = ["light", "fan", "cover"];
+const EC_POP_SWATCHES = [[240, 146, 47], [245, 194, 143], [252, 224, 208], [255, 255, 255], [123, 164, 247], [197, 145, 245], [242, 155, 234], [240, 114, 87]];
+const EC_POP_COVER_PRESETS = [0, 25, 75, 100];
+const EC_POP_MAX_STEPS = 8;
+
+function ecPopupMode(config) {
+  return !!config && (config.layout === "popup" || config.popup_mode === true) && EC_POP_DOMAINS.includes(ecDomain(config.entity));
+}
+
+function ecEsc(text) {
+  return String(text === undefined || text === null ? "" : text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function ecFeature(stateObj, bit) {
+  return ((stateObj.attributes && stateObj.attributes.supported_features) & bit) === bit;
+}
+
+/* What a light can do: brightness, any color (hs, xy, rgb...) and/or color temperature. */
+function ecLightCaps(stateObj) {
+  const a = stateObj.attributes || {};
+  const modes = Array.isArray(a.supported_color_modes) ? a.supported_color_modes : [];
+  return {
+    dim: ecDimmable(stateObj),
+    color: modes.some((m) => ["hs", "xy", "rgb", "rgbw", "rgbww"].includes(m)),
+    temp: modes.includes("color_temp"),
+    effects: Array.isArray(a.effect_list) && a.effect_list.length > 0,
+    minK: Number(a.min_color_temp_kelvin) || 2000,
+    maxK: Number(a.max_color_temp_kelvin) || 6500,
+  };
+}
+
+function ecFanSteps(stateObj) {
+  const step = Number(stateObj.attributes && stateObj.attributes.percentage_step);
+  if (!(step > 0)) return 0;
+  const n = Math.round(100 / step);
+  return n >= 1 && n <= EC_POP_MAX_STEPS ? n : 0;
+}
+
+const EC_POP_CSS = `
+  :host { display: block; font-family: var(--entity-control-card-font-family, inherit); }
+  ha-card.pop { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 0 16px; box-sizing: border-box; background: var(--entity-control-card-popup-background, transparent); border: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--entity-control-card-text-color, var(--primary-text-color)); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .head { align-self: stretch; padding: 0 16px; }
+  .head .area { font-size: 13px; color: var(--secondary-text-color); }
+  .head .title { font-size: 20px; font-weight: 500; }
+  .state { text-align: center; }
+  .big { font-size: 48px; line-height: 1.1; font-weight: 400; }
+  .since { font-size: 14px; color: var(--secondary-text-color); margin-top: 4px; min-height: 1.2em; }
+  .stage { display: flex; justify-content: center; }
+  .track { position: relative; width: var(--ec-pop-track-width, 180px); border-radius: var(--entity-control-card-popup-track-radius, 24px); overflow: hidden; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); touch-action: none; cursor: pointer; }
+  .track.dim { opacity: 0.5; }
+  .pfill { position: absolute; left: 0; right: 0; background: var(--ec-pop-fill, var(--primary-color)); opacity: 0.55; pointer-events: none; transition: height 0.2s ease; }
+  .track.bottom .pfill { bottom: 0; }
+  .track.top .pfill { top: 0; }
+  .track.dragging .pfill { transition: none; }
+  .pfill::after { content: ""; position: absolute; left: 50%; width: 50px; height: 4px; margin-left: -25px; border-radius: 2px; background: #fff; opacity: 0.9; }
+  .track.bottom .pfill::after { top: 12px; }
+  .track.top .pfill::after { bottom: 12px; }
+  .track.temp { background: linear-gradient(to top, #ffa94d, #fff3e0 50%, #b9d8ff); }
+  .track.temp .pfill { background: none; opacity: 1; height: 0; }
+  .track.temp .mark { position: absolute; left: 0; right: 0; height: 4px; margin-top: -2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+  .steps { display: flex; flex-direction: column-reverse; width: var(--ec-pop-track-width, 180px); border-radius: 24px; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); padding: 3px; box-sizing: border-box; gap: 3px; }
+  .step { flex: 1 1 0; display: flex; align-items: center; justify-content: center; flex-direction: column; border-radius: 21px; cursor: pointer; font-size: 16px; font-weight: 500; appearance: none; border: 0; background: none; color: inherit; font-family: inherit; }
+  .step.sel { background: var(--ec-pop-fill, var(--primary-color)); color: var(--entity-control-card-popup-selected-text, #fff); }
+  .wheel { position: relative; width: 240px; height: 240px; border-radius: 50%; touch-action: none; cursor: crosshair; background: radial-gradient(circle closest-side, #fff, rgba(255,255,255,0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  .wheel .dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4); pointer-events: none; }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 30px; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); }
+  .bar .sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--divider-color, rgba(255,255,255,.2)); }
+  .btn { appearance: none; border: 0; background: none; color: inherit; font-family: inherit; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; height: 48px; padding: 0 14px; border-radius: 24px; cursor: pointer; --mdc-icon-size: 22px; }
+  .btn.round { padding: 0; width: 48px; }
+  .btn.sel { background: var(--entity-control-card-popup-selected-background, color-mix(in srgb, currentColor 88%, transparent)); color: var(--entity-control-card-popup-selected-text-color, var(--card-background-color, #1c1c1c)); }
+  .btn.pill { background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); }
+  .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
+  .gradient { width: 28px; height: 28px; border-radius: 50%; }
+  .gradient.hue { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  .gradient.kelvin { background: linear-gradient(135deg, #ffa94d, #fff3e0, #b9d8ff); }
+  .swatches { display: grid; grid-template-columns: repeat(4, 56px); gap: 12px 12px; justify-content: center; }
+  .swatch { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; padding: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  select.sel { appearance: none; -webkit-appearance: none; border: 0; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); color: inherit; font-family: inherit; font-size: 14px; height: 48px; padding: 0 20px; border-radius: 24px; cursor: pointer; max-width: 260px; }
+  [hidden] { display: none !important; }
+`;
+
+const EC_POP_ICONS = { osc: "mdi:rotate-3d-variant", fwd: "mdi:rotate-right", rev: "mdi:rotate-left", power: "mdi:power", bright: "mdi:brightness-6", pos: "mdi:format-line-spacing", tilt: "mdi:swap-vertical", open: "mdi:arrow-up", close: "mdi:arrow-down", stop: "mdi:stop" };
+
+const EC_POPUP_METHODS = {
+  _popInit() {
+    this._popMode = this._popMode || null;
+    this._popDrag = null;
+    this._popPreview = null;
+    this._popPrevTimer = null;
+    this._popSig = null;
+  },
+
+  _buildPopup() {
+    const cfg = this._config;
+    const stateObj = this._mainObj();
+    if (!stateObj) {
+      this.shadowRoot.innerHTML = `<style>.missing{padding:12px;color:var(--error-color,#db4437);font-size:13px}</style><div class="missing">Entity not found: ${ecEsc(cfg.entity)}</div>`;
+      this._built = false;
+      return;
+    }
+    this._built = true;
+    this._popInit();
+    this._mode = { domain: ecDomain(cfg.entity), kind: "popup", strip: null, controls: { type: "none" } };
+    this._popRender(stateObj);
+  },
+
+  /* The parts that decide the markup: when they change the body is drawn again. */
+  _popSigOf(stateObj) {
+    const d = ecDomain(this._config.entity);
+    const a = stateObj.attributes || {};
+    if (d === "light") {
+      const c = ecLightCaps(stateObj);
+      return `light|${c.dim}|${c.color}|${c.temp}|${c.effects}|${a.effect_list ? a.effect_list.join(",") : ""}|${this._popModeNow(stateObj)}`;
+    }
+    if (d === "fan") return `fan|${ecHasSpeed(stateObj)}|${ecFanSteps(stateObj)}|${ecFeature(stateObj, 2)}|${ecFeature(stateObj, 4)}|${ecFeature(stateObj, 8)}|${a.preset_modes ? a.preset_modes.join(",") : ""}`;
+    return `cover|${ecHasPosition(stateObj)}|${ecFeature(stateObj, 128)}|${ecFeature(stateObj, 1)}|${ecFeature(stateObj, 2)}|${ecFeature(stateObj, 8)}|${this._popModeNow(stateObj)}|${this._config.invert_position === true}`;
+  },
+
+  /* The control shown in the middle: brightness, color or temp for a light; position or tilt for a cover. */
+  _popModeNow(stateObj) {
+    const d = ecDomain(this._config.entity);
+    if (d === "light") {
+      const c = ecLightCaps(stateObj);
+      const ok = { brightness: c.dim, color: c.color, temp: c.temp };
+      return ok[this._popMode] ? this._popMode : c.dim ? "brightness" : c.color ? "color" : c.temp ? "temp" : "none";
+    }
+    if (d === "cover") return this._popMode === "tilt" && ecFeature(stateObj, 128) ? "tilt" : "pos";
+    return "fan";
+  },
+
+  _popRender(stateObj) {
+    const cfg = this._config;
+    const d = ecDomain(cfg.entity);
+    const height = cfg.height === undefined || cfg.height === "" ? "300px" : /^\d+(\.\d+)?$/.test(String(cfg.height)) ? `${cfg.height}px` : cfg.height;
+    const mode = this._popModeNow(stateObj);
+    this._popSig = this._popSigOf(stateObj);
+    let stage = "";
+    let bar = "";
+    let extra = "";
+    const btn = (act, val, icon, cls, title) => `<button class="btn ${cls || "round"}" data-act="${act}" data-val="${ecEsc(val)}" title="${ecEsc(title || "")}"><ha-icon icon="${icon}"></ha-icon></button>`;
+    if (d === "light") {
+      const c = ecLightCaps(stateObj);
+      if (mode === "none") stage = "";
+      else if (mode === "brightness") stage = `<div class="track bottom" data-kind="brightness" style="height:${height}"><div class="pfill"></div></div>`;
+      else if (mode === "color") stage = `<div class="wheel" data-kind="wheel"><div class="dot"></div></div>`;
+      else stage = `<div class="track temp" data-kind="temp" style="height:${height}"><div class="mark"></div></div>`;
+      const modes = [];
+      if (c.dim) modes.push(btn("mode", "brightness", EC_POP_ICONS.bright, "round", "Brightness"));
+      if (c.color) modes.push(`<button class="btn round" data-act="mode" data-val="color" title="Color"><span class="gradient hue"></span></button>`);
+      if (c.temp) modes.push(`<button class="btn round" data-act="mode" data-val="temp" title="Color temperature"><span class="gradient kelvin"></span></button>`);
+      bar = `<div class="bar">${btn("power", "", EC_POP_ICONS.power, "round", "Turn on or off")}${modes.length > 1 ? `<span class="sep"></span>${modes.join("")}` : ""}</div>`;
+      if (c.color) extra += `<div class="swatches">${EC_POP_SWATCHES.map((rgb) => `<button class="swatch" data-act="rgb" data-val="${rgb.join(",")}" style="background:rgb(${rgb.join(",")})" title="Color"></button>`).join("")}</div>`;
+      if (c.effects) extra += `<select class="sel" data-act="effect" title="Effect"><option value="">Effect</option>${stateObj.attributes.effect_list.map((e) => `<option value="${ecEsc(e)}">${ecEsc(e)}</option>`).join("")}</select>`;
+    } else if (d === "fan") {
+      const n = ecFanSteps(stateObj);
+      if (n) {
+        const steps = [];
+        for (let i = 0; i <= n; i++) steps.push(`<button class="step" data-act="fanpct" data-val="${Math.round((i * 100) / n)}">${i === 0 ? "Off" : i}</button>`);
+        stage = `<div class="steps" style="height:${height}">${steps.join("")}</div>`;
+      } else if (ecHasSpeed(stateObj)) stage = `<div class="track bottom" data-kind="fan" style="height:${height}"><div class="pfill"></div></div>`;
+      const a = stateObj.attributes || {};
+      const parts = [btn("power", "", EC_POP_ICONS.power, "round", "Turn on or off")];
+      if (ecFeature(stateObj, 2)) parts.push(btn("osc", "", EC_POP_ICONS.osc, "round", "Oscillate"));
+      if (ecFeature(stateObj, 4)) parts.push(btn("dir", "", a.direction === "reverse" ? EC_POP_ICONS.rev : EC_POP_ICONS.fwd, "round", "Direction"));
+      bar = `<div class="bar">${parts.join("")}</div>`;
+      if (ecFeature(stateObj, 8) && Array.isArray(a.preset_modes) && a.preset_modes.length) {
+        extra = `<select class="sel" data-act="preset" title="Preset"><option value="">Preset</option>${a.preset_modes.map((p) => `<option value="${ecEsc(p)}">${ecEsc(p)}</option>`).join("")}</select>`;
+      }
+    } else {
+      const tiltOk = ecFeature(stateObj, 128);
+      if (ecHasPosition(stateObj) || tiltOk) stage = `<div class="track top" data-kind="${mode}" style="height:${height}"><div class="pfill"></div></div>`;
+      const parts = [];
+      if (ecFeature(stateObj, 1)) parts.push(btn("cover", "open", EC_POP_ICONS.open, "round", "Open"));
+      if (ecFeature(stateObj, 8)) parts.push(btn("cover", "stop", EC_POP_ICONS.stop, "round", "Stop"));
+      if (ecFeature(stateObj, 2)) parts.push(btn("cover", "close", EC_POP_ICONS.close, "round", "Close"));
+      const modes = ecHasPosition(stateObj) && tiltOk ? `<span class="sep"></span>${btn("mode", "pos", EC_POP_ICONS.pos, "round", "Position")}${btn("mode", "tilt", EC_POP_ICONS.tilt, "round", "Tilt")}` : "";
+      bar = parts.length || modes ? `<div class="bar">${parts.join("")}${modes}</div>` : "";
+      if (ecHasPosition(stateObj)) extra = `<div class="row">${EC_POP_COVER_PRESETS.map((p) => `<button class="btn pill" data-act="preset-pos" data-val="${p}">${p}%</button>`).join("")}</div>`;
+    }
+    const showHeader = cfg.show_header === true;
+    const area = showHeader ? ecName({ entity: cfg.entity, name: [{ type: "area" }] }, this._hass, stateObj) : "";
+    const hasArea = showHeader && area && area !== ((stateObj.attributes && stateObj.attributes.friendly_name) || cfg.entity);
+    const title = showHeader ? (typeof cfg.name === "string" && cfg.name !== "" ? cfg.name : ecName({ entity: cfg.entity, name: [{ type: "entity" }] }, this._hass, stateObj)) : "";
+    this.shadowRoot.innerHTML = `
+      <style>${EC_POP_CSS}</style>
+      <ha-card class="pop">
+        ${showHeader ? `<div class="head">${hasArea ? `<div class="area">${ecEsc(area)}</div>` : ""}<div class="title">${ecEsc(title)}</div></div>` : ""}
+        <div class="state"><div class="big"></div><div class="since"></div></div>
+        ${stage ? `<div class="stage">${stage}</div>` : ""}
+        ${bar}
+        ${extra}
+      </ha-card>`;
+    this._popBind();
+    this._popUpdate();
+  },
+
+  _popBind() {
+    const root = this.shadowRoot;
+    root.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-act]");
+      if (!el || el.tagName === "SELECT") return;
+      this._popAct(el.dataset.act, el.dataset.val);
+    });
+    root.addEventListener("change", (e) => {
+      const el = e.target.closest("select[data-act]");
+      if (el && el.value) this._popAct(el.dataset.act, el.value);
+    });
+    const track = root.querySelector(".track[data-kind], .wheel[data-kind]");
+    if (track) {
+      track.addEventListener("pointerdown", (e) => this._popDown(e, track));
+      track.addEventListener("pointermove", (e) => this._popMove(e));
+      track.addEventListener("pointerup", (e) => this._popUp(e));
+      track.addEventListener("pointercancel", (e) => this._popUp(e, true));
+    }
+  },
+
+  _popCall(domain, service, data) {
+    this._haptic();
+    this._hass.callService(domain, service, { entity_id: this._config.entity, ...(data || {}) });
+  },
+
+  _popAct(act, val) {
+    const stateObj = this._mainObj();
+    if (!stateObj) return;
+    const d = ecDomain(this._config.entity);
+    if (act === "mode") {
+      this._popMode = val;
+      this._popRender(stateObj);
+    } else if (act === "power") this._popCall(d, "toggle");
+    else if (act === "fanpct") (Number(val) === 0 ? this._popCall("fan", "turn_off") : this._popCall("fan", "set_percentage", { percentage: Number(val) }));
+    else if (act === "osc") this._popCall("fan", "oscillate", { oscillating: !(stateObj.attributes && stateObj.attributes.oscillating) });
+    else if (act === "dir") this._popCall("fan", "set_direction", { direction: stateObj.attributes && stateObj.attributes.direction === "reverse" ? "forward" : "reverse" });
+    else if (act === "preset") this._popCall("fan", "set_preset_mode", { preset_mode: val });
+    else if (act === "effect") this._popCall("light", "turn_on", { effect: val });
+    else if (act === "rgb") this._popCall("light", "turn_on", { rgb_color: String(val).split(",").map(Number) });
+    else if (act === "cover") this._popCall("cover", val === "open" ? "open_cover" : val === "close" ? "close_cover" : "stop_cover");
+    else if (act === "preset-pos") this._popCall("cover", "set_cover_position", { position: this._config.invert_position === true ? 100 - Number(val) : Number(val) });
+  },
+
+  /* ----- dragging a track or the color wheel ----- */
+  _popDown(e, el) {
+    if (e.button !== undefined && e.button !== 0) return;
+    const stateObj = this._mainObj();
+    if (!stateObj || stateObj.state === "unavailable") return;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch (err) {
+      /* a synthetic event has no active pointer */
+    }
+    this._popDrag = { el, kind: el.dataset.kind, rect: el.getBoundingClientRect(), value: null };
+    el.classList.add("dragging");
+    clearTimeout(this._popPrevTimer);
+    this._popMove(e);
+  },
+
+  _popValueAt(drag, e) {
+    const r = drag.rect;
+    if (drag.kind === "wheel") {
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+      const radius = r.width / 2;
+      const hue = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+      return { h: Math.round(hue), s: Math.round(Math.min(1, Math.hypot(dx, dy) / radius) * 100) };
+    }
+    const fromTop = drag.el.classList.contains("top");
+    const raw = fromTop ? ((e.clientY - r.top) / r.height) * 100 : ((r.bottom - e.clientY) / r.height) * 100;
+    let v = Math.max(0, Math.min(100, raw));
+    const stateObj = this._mainObj();
+    if (drag.kind === "fan" && stateObj) v = ecSnap("fan", stateObj, v);
+    return Math.round(v);
+  },
+
+  _popMove(e) {
+    const drag = this._popDrag;
+    if (!drag) return;
+    drag.value = this._popValueAt(drag, e);
+    this._popPreview = { kind: drag.kind, value: drag.value };
+    this._popUpdate();
+  },
+
+  _popUp(e, cancelled) {
+    const drag = this._popDrag;
+    if (!drag) return;
+    this._popDrag = null;
+    drag.el.classList.remove("dragging");
+    try {
+      drag.el.releasePointerCapture(e.pointerId);
+    } catch (err) {
+      /* nothing captured */
+    }
+    const v = drag.value;
+    if (cancelled || v === null || v === undefined) {
+      this._popPreview = null;
+      this._popUpdate();
+      return;
+    }
+    const stateObj = this._mainObj();
+    const caps = stateObj && ecDomain(this._config.entity) === "light" ? ecLightCaps(stateObj) : null;
+    if (drag.kind === "brightness") (v === 0 ? this._popCall("light", "turn_off") : this._popCall("light", "turn_on", { brightness_pct: v }));
+    else if (drag.kind === "wheel") this._popCall("light", "turn_on", { hs_color: [v.h, v.s] });
+    else if (drag.kind === "temp" && caps) this._popCall("light", "turn_on", { color_temp_kelvin: Math.round(caps.minK + (v / 100) * (caps.maxK - caps.minK)) });
+    else if (drag.kind === "fan") (v === 0 ? this._popCall("fan", "turn_off") : this._popCall("fan", "set_percentage", { percentage: v }));
+    else if (drag.kind === "pos") this._popCall("cover", "set_cover_position", { position: this._config.invert_position === true ? 100 - v : v });
+    else if (drag.kind === "tilt") this._popCall("cover", "set_cover_tilt_position", { tilt_position: v });
+    /* Keep the dragged value on screen until the entity reports back. */
+    this._popPrevTimer = setTimeout(() => {
+      this._popPreview = null;
+      this._popUpdate();
+    }, 1500);
+  },
+
+  _popUpdate() {
+    const stateObj = this._mainObj();
+    if (!stateObj || !this._built) return;
+    const root = this.shadowRoot;
+    if (!this._popDrag && this._popSigOf(stateObj) !== this._popSig) {
+      this._popRender(stateObj);
+      return;
+    }
+    const cfg = this._config;
+    const d = ecDomain(cfg.entity);
+    const a = stateObj.attributes || {};
+    const pre = this._popPreview;
+    const on = ecIsOn(d, stateObj);
+    const unavailable = stateObj.state === "unavailable";
+    const base = this._hass.formatEntityState ? this._hass.formatEntityState(stateObj) : String(stateObj.state).replace(/^./, (c) => c.toUpperCase());
+    const mode = this._popModeNow(stateObj);
+    /* values */
+    const level = (kind) => (pre && pre.kind === kind ? pre.value : kind === "brightness" ? ecValue("light", stateObj) : kind === "fan" ? ecValue("fan", stateObj) : kind === "tilt" ? Number(a.current_tilt_position) || 0 : this._level(stateObj));
+    let text = base;
+    if (!unavailable) {
+      if (d === "light" && on) {
+        const caps = ecLightCaps(stateObj);
+        if (pre && pre.kind === "brightness") text = pre.value === 0 ? base.replace(/.*/, "Off") : `${pre.value}%`;
+        else if (caps.dim) text = `${ecValue("light", stateObj)}%`;
+      } else if (d === "fan" && on) {
+        const p = pre && pre.kind === "fan" ? pre.value : a.percentage;
+        if (p !== undefined && p !== null) text = `${Math.round(p)}%`;
+      } else if (d === "cover") {
+        const pos = pre && (pre.kind === "pos" || pre.kind === "tilt") ? (cfg.invert_position === true && pre.kind === "pos" ? 100 - pre.value : pre.value) : a.current_position;
+        if (pos !== undefined && pos !== null) text = `${base} · ${Math.round(pos)}%`;
+      }
+    }
+    root.querySelector(".big").textContent = text;
+    const since = root.querySelector(".since");
+    if (customElements.get("ha-relative-time") && stateObj.last_changed) {
+      let rel = since.querySelector("ha-relative-time");
+      if (!rel) {
+        since.textContent = "";
+        rel = document.createElement("ha-relative-time");
+        since.appendChild(rel);
+      }
+      rel.hass = this._hass;
+      rel.datetime = stateObj.last_changed;
+    }
+    /* color */
+    const color = ecEntityColor(stateObj) || ecStateColor(d, stateObj, on, "var(--primary-color)");
+    root.querySelector("ha-card").style.setProperty("--ec-pop-fill", color);
+    /* tracks */
+    const track = root.querySelector(".track[data-kind]");
+    if (track) {
+      track.classList.toggle("dim", unavailable);
+      const kind = track.dataset.kind;
+      if (kind === "temp") {
+        const caps = ecLightCaps(stateObj);
+        const k = Number(a.color_temp_kelvin);
+        const frac = pre && pre.kind === "temp" ? pre.value / 100 : k ? (k - caps.minK) / (caps.maxK - caps.minK) : 0.5;
+        const mark = track.querySelector(".mark");
+        mark.style.bottom = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+        mark.style.display = k || pre ? "" : "none";
+      } else {
+        track.querySelector(".pfill").style.height = `${Math.max(0, Math.min(100, level(kind)))}%`;
+      }
+    }
+    const steps = root.querySelectorAll(".step");
+    if (steps.length) {
+      const cur = on ? Number(a.percentage) || 0 : 0;
+      let best = null;
+      steps.forEach((s) => {
+        const v = Number(s.dataset.val);
+        if (best === null || Math.abs(v - cur) < Math.abs(Number(best.dataset.val) - cur)) best = s;
+      });
+      steps.forEach((s) => s.classList.toggle("sel", s === best));
+    }
+    /* wheel */
+    const wheel = root.querySelector(".wheel");
+    if (wheel) {
+      const dot = wheel.querySelector(".dot");
+      const hs = pre && pre.kind === "wheel" ? [pre.value.h, pre.value.s] : a.hs_color;
+      if (Array.isArray(hs)) {
+        const r = wheel.clientWidth ? wheel.clientWidth / 2 : 120;
+        const ang = (hs[0] * Math.PI) / 180;
+        const dist = (hs[1] / 100) * r;
+        dot.style.left = `${r + Math.sin(ang) * dist}px`;
+        dot.style.top = `${r - Math.cos(ang) * dist}px`;
+        dot.style.background = `hsl(${hs[0]} ${hs[1]}% ${100 - hs[1] / 2}%)`;
+        dot.hidden = false;
+      } else dot.hidden = true;
+    }
+    /* buttons and selects */
+    root.querySelectorAll('[data-act="mode"]').forEach((b) => b.classList.toggle("sel", b.dataset.val === mode));
+    const power = root.querySelector('[data-act="power"]');
+    if (power) power.classList.toggle("sel", on);
+    const osc = root.querySelector('[data-act="osc"]');
+    if (osc) osc.classList.toggle("sel", a.oscillating === true);
+    const dir = root.querySelector('[data-act="dir"] ha-icon');
+    if (dir) dir.setAttribute("icon", a.direction === "reverse" ? EC_POP_ICONS.rev : EC_POP_ICONS.fwd);
+    const preset = root.querySelector('select[data-act="preset"]');
+    if (preset) preset.value = a.preset_mode || "";
+    const effect = root.querySelector('select[data-act="effect"]');
+    if (effect) effect.value = a.effect && a.effect !== "None" ? a.effect : "";
+    root.querySelectorAll('[data-act="preset-pos"]').forEach((b) => {
+      const pos = a.current_position;
+      b.classList.toggle("sel", pos !== undefined && pos !== null && Number(pos) === (cfg.invert_position === true ? 100 - Number(b.dataset.val) : Number(b.dataset.val)));
+    });
+  },
+};
+
 class EntityControlCard extends HTMLElement {
   constructor() {
     super();
@@ -338,7 +763,7 @@ class EntityControlCard extends HTMLElement {
   disconnectedCallback() {
     this._dropTemplates();
     this._closeList();
-    for (const t of ["_previewTimer", "_holdTimer", "_spTimer", "_volTimer", "_pendingTimer"]) clearTimeout(this[t]);
+    for (const t of ["_previewTimer", "_holdTimer", "_spTimer", "_volTimer", "_pendingTimer", "_popPrevTimer"]) clearTimeout(this[t]);
   }
 
   static getConfigElement() {
@@ -373,7 +798,11 @@ class EntityControlCard extends HTMLElement {
     }
     const players = ecPlayers(config);
     if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
+    if (config.layout !== undefined && !["tile", "popup"].includes(config.layout)) throw new Error("'layout' must be tile or popup");
+    if (config.popup_mode !== undefined && typeof config.popup_mode !== "boolean") throw new Error("'popup_mode' must be true or false");
+    if (config.show_header !== undefined && typeof config.show_header !== "boolean") throw new Error("'show_header' must be true or false");
     this._config = { ...config };
+    this._popup = ecPopupMode(this._config);
     this._players = players;
     this._built = false;
     if (this._hass) this._syncTemplates();
@@ -511,10 +940,11 @@ class EntityControlCard extends HTMLElement {
   }
 
   _build() {
+    if (this._popup) return this._buildPopup();
     const stateObj = this._stateObj();
     const cfg = this._config;
     if (!stateObj) {
-      this.shadowRoot.innerHTML = `<style>.missing{padding:12px;color:var(--error-color,#db4437);font-size:13px}</style><div class="missing">Entity not found: ${cfg.entity}</div>`;
+      this.shadowRoot.innerHTML = `<style>.missing{padding:12px;color:var(--error-color,#db4437);font-size:13px}.hint{padding:12px;color:var(--secondary-text-color);font-size:13px}</style>${cfg.entity === "more_info.entityId" ? '<div class="hint">Shows the entity that opens the popup.</div>' : `<div class="missing">Entity not found: ${cfg.entity}</div>`}`;
       this._built = false;
       return;
     }
@@ -645,6 +1075,7 @@ class EntityControlCard extends HTMLElement {
   /* ----- keeping the display current ----- */
 
   _update() {
+    if (this._popup) return this._popUpdate();
     const stateObj = this._stateObj();
     if (!stateObj || !this._built) return;
     const cfg = this._config;
@@ -1287,7 +1718,8 @@ class EntityControlCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("entity-control-card")) customElements.define("entity-control-card", EntityControlCard);
+if (!customElements.get("entity-control-card")) Object.assign(EntityControlCard.prototype, EC_POPUP_METHODS);
+customElements.define("entity-control-card", EntityControlCard);
 
 /* ---------- editor ---------- */
 
@@ -1303,6 +1735,8 @@ const EC_LABELS = {
   icon_animation: "Spin the icon while on",
   disable_state_style: "Always look inactive",
   invert_position: "Flip cover position",
+  layout: "Layout",
+  show_header: "Show the area and name at the top",
   show_controls: "Show controls",
   height: "Height",
   color: "Color",
@@ -1346,6 +1780,8 @@ const EC_HELPERS = {
   icon: "Leave empty for the entity's icon. Templates, and none to hide the icon, are written in YAML.",
   state_entity: "Optional. Every state display (on or off, the fill, the second line) follows this entity, or one of its attributes, instead of the main entity.",
   disable_state_style: "The tile never shows a fill or an active icon.",
+  layout: "Light, fan and cover. Popup is the body of a more-info style dialog with no background of its own. For a Browser Mod popup.",
+  show_header: "Popup only. A Browser Mod popup with a title already has a header; leave this off then.",
   invert_position: "The slider shows how closed the cover is: full means closed, and dragging right closes it. The percentage shown flips too.",
   icon_animation: "Fan only.",
   show_controls: "Cover, thermostat and media player. The strip at the end. When off, nothing from Controls shows.",
@@ -1421,6 +1857,8 @@ class EntityControlCardEditor extends HTMLElement {
         ],
       },
     ];
+    if (EC_POP_DOMAINS.includes(d)) features.push({ name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "tile", label: "Tile" }, { value: "popup", label: "Popup (for a Browser Mod popup)" }] } } });
+    if (EC_POP_DOMAINS.includes(d) && (data.layout === "popup" || data.popup_mode === true)) features.push({ name: "show_header", selector: { boolean: {} } });
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });
     if (d === "cover") features.push({ name: "invert_position", selector: { boolean: {} } });
     if (d === "cover" || d === "climate" || d === "media_player") features.push({ name: "show_controls", selector: { boolean: {} } });

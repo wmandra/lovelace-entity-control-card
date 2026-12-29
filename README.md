@@ -59,7 +59,9 @@ hold_action:
 | `show_controls` | `true` | Cover, thermostat and media player. `false` hides the end strip, and nothing from `controls` shows even when it is set. On a media player with `control_type: slider` it makes the tile a plain tile. |
 | `controls` | by entity | Thermostat and media player. `none`, or a block: `type` and its options (below). Thermostat default `setpoint`, media player default `volume`. |
 | `toggle_target` | `playback` | Media player. What a tap does: `playback` (play and pause) or `power` (`media_player.toggle`). |
-| `height` | `100px` | A number (pixels) or any CSS length. |
+| `height` | `100px` | A number (pixels) or any CSS length. In a popup it is the height of the tall control (default `300px`). |
+| `layout` | `tile` | `tile` or `popup` (light, fan and cover; see [Popup layout](#popup-layout)). `popup_mode: true` does the same. |
+| `show_header` | `false` | Popup only. Shows the area above the name at the top. |
 | `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
 | `hold_action` | `none` | `none`, `more-info` (the stock dialog), or any action. For a Browser Mod popup use `fire-dom-event`. Hold takes half a second and is not also a tap. |
@@ -123,9 +125,30 @@ By default the tile looks like any other card: it uses the theme's `ha-card` var
 
 CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-border` (a whole border, for example `1px solid rgba(255,255,255,0.5)`), `--entity-control-card-box-shadow`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-fill-transition` (the fill, default 500ms), `--entity-control-card-color-transition` (the card background and the icon color, default 200ms), `--entity-control-card-transition` (the old single animation time; used for both when the two above are not set), `--entity-control-card-tap-delay` (wait before a tile that is on fills after a tap, default 0), `--entity-control-card-hover-color` and `--entity-control-card-hover-opacity` (the tint under a mouse pointer, default the text color at 0.08; it never shows on a touch screen), `--entity-control-card-secondary-text-color` (the state line; default is the text color at 75%), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) `--entity-control-card-list-background` (scene list) and `--entity-control-card-haptic` (`false` turns the haptic tick off, see `haptic`).
 
+## Popup layout
+
+`layout: popup` (or `popup_mode: true`) turns the card into the body of a more-info style dialog, for a [Browser Mod](https://github.com/thomasloven/hass-browser_mod) popup (`custom:popup-card`) or any dialog. It works for lights, fans and covers; other entities keep the normal tile.
+
+```yaml
+type: custom:popup-card
+title: " "            # keeps Browser Mod's close button without a visible title
+card:
+  type: custom:entity-control-card
+  entity: more_info.entityId
+  layout: popup
+```
+
+- The state in big text with the time since it changed, then one tall control, then buttons. The card draws no background, so it sits on the dialog.
+- **Light**: a brightness bar, power, and (only when the light supports them) a color wheel, a color temperature bar, color swatches and an effect list.
+- **Fan**: a stepped control when the fan has up to 8 speed steps (`percentage_step`), otherwise a bar. Oscillate, direction and preset buttons show only when the fan supports them.
+- **Cover**: a position bar (`invert_position` works), open, stop and close, 0, 25, 75 and 100 percent buttons, and a tilt bar when the cover has tilt.
+- `show_header: true` adds the area and name at the top. Leave it off when the popup has a title.
+- It uses the theme's text color and `--primary-color`. Optional variables: `--entity-control-card-popup-track-background`, `--entity-control-card-popup-selected-background`, `--entity-control-card-popup-selected-text-color`, `--entity-control-card-popup-background`.
+- A Browser Mod popup lives outside the view, so a per-view theme does not reach it. Set what you need in the popup's `popup_styles`.
+
 ## Not built
 
-A built-in popup (use Browser Mod or the stock dialog), a color picker, stop for covers, double tap, thermostat fan mode and presets, media player source, mute and transport buttons, and per-option icons for the scene list. The scene list uses the browser's top layer (the Popover API); without it the list is a fixed-position box that an ancestor with a transform could clip.
+Popups for thermostats and media players, double tap, thermostat fan mode and presets, media player source, mute and transport buttons, and per-option icons for the scene list. The scene list uses the browser's top layer (the Popover API); without it the list is a fixed-position box that an ancestor with a transform could clip.
 
 ## Development
 
