@@ -357,9 +357,12 @@ function ecFanSteps(stateObj) {
 const EC_POP_CSS = `
   :host { display: block; font-family: var(--entity-control-card-font-family, inherit); }
   ha-card.pop { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 0 16px; box-sizing: border-box; background: var(--entity-control-card-popup-background, transparent); border: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--entity-control-card-text-color, var(--primary-text-color)); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-  .head { align-self: stretch; padding: 0 16px; }
-  .head .area { font-size: 13px; color: var(--secondary-text-color); }
-  .head .title { font-size: 20px; font-weight: 500; }
+  .head { align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 4px 8px 0 8px; min-width: 0; }
+  .head .close { flex: none; }
+  .head .hicon { flex: none; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; --mdc-icon-size: 28px; color: var(--ec-pop-icon, currentColor); }
+  .head .names { min-width: 0; display: flex; flex-direction: column; }
+  .head .area { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .title { font-size: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .state { text-align: center; }
   .big { font-size: 48px; line-height: 1.1; font-weight: 400; }
   .since { font-size: 14px; color: var(--secondary-text-color); margin-top: 4px; min-height: 1.2em; }
@@ -504,12 +507,19 @@ const EC_POPUP_METHODS = {
     this.shadowRoot.innerHTML = `
       <style>${EC_POP_CSS}</style>
       <ha-card class="pop"${tw ? ` style="--ec-pop-track-width:${ecEsc(tw)}"` : ""}>
-        ${showHeader ? `<div class="head">${hasArea ? `<div class="area">${ecEsc(area)}</div>` : ""}<div class="title">${ecEsc(title)}</div></div>` : ""}
+        ${showHeader ? `<div class="head"><button class="btn round close" data-act="close" title="Close"><ha-icon icon="mdi:close"></ha-icon></button>${cfg.show_icon === false || cfg.icon === "none" ? "" : '<div class="hicon"></div>'}<div class="names">${hasArea ? `<div class="area">${ecEsc(area)}</div>` : ""}<div class="title">${ecEsc(title)}</div></div></div>` : ""}
         <div class="state"><div class="big"></div><div class="since"></div></div>
         ${stage ? `<div class="stage">${stage}</div>` : ""}
         ${bar}
         ${extra}
       </ha-card>`;
+    const hicon = this.shadowRoot.querySelector(".hicon");
+    if (hicon) {
+      const useState = !cfg.icon && customElements.get("ha-state-icon");
+      this._popIcon = document.createElement(useState ? "ha-state-icon" : "ha-icon");
+      if (!useState) this._popIcon.setAttribute("icon", cfg.icon || EC_ICONS[d] || "mdi:help-circle");
+      hicon.appendChild(this._popIcon);
+    } else this._popIcon = null;
     this._popBind();
     this._popUpdate();
   },
@@ -543,7 +553,11 @@ const EC_POPUP_METHODS = {
     const stateObj = this._mainObj();
     if (!stateObj) return;
     const d = ecDomain(this._config.entity);
-    if (act === "mode") {
+    if (act === "close") {
+      /* Closes the Browser Mod popup this card is in. */
+      this._haptic();
+      this._hass.callService("browser_mod", "close_popup", { browser_id: "THIS" });
+    } else if (act === "mode") {
       this._popMode = val;
       this._popRender(stateObj);
     } else if (act === "power") this._popCall(d, "toggle");
@@ -678,6 +692,11 @@ const EC_POPUP_METHODS = {
     /* color */
     const color = ecEntityColor(stateObj) || ecStateColor(d, stateObj, on, "var(--primary-color)");
     root.querySelector("ha-card").style.setProperty("--ec-pop-fill", color);
+    root.querySelector("ha-card").style.setProperty("--ec-pop-icon", on ? color : "currentColor");
+    if (this._popIcon && this._popIcon.localName === "ha-state-icon") {
+      this._popIcon.hass = this._hass;
+      this._popIcon.stateObj = stateObj;
+    }
     /* tracks */
     const track = root.querySelector(".track[data-kind]");
     if (track) {

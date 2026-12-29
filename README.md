@@ -62,7 +62,7 @@ hold_action:
 | `height` | `100px` | A number (pixels) or any CSS length. In a popup it is the height of the tall control (default `300px`). |
 | `layout` | `tile` | `tile` or `popup` (light, fan and cover; see [Popup layout](#popup-layout)). `popup_mode: true` does the same. |
 | `width` | `120px` | Popup only. Width of the tall control (a number or any CSS length). |
-| `show_header` | `false` | Popup only. Shows the area above the name at the top. |
+| `show_header` | `false` | Popup only. A header with a close button, the icon and the area above the name. |
 | `show_colors`, `show_effects` | `true` | Popup, lights only. `false` hides the color swatches or the effect list. |
 | `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
@@ -133,18 +133,20 @@ CSS variables (card-mod or a theme): `--entity-control-card-background`, `--enti
 
 ```yaml
 type: custom:popup-card
-title: " "            # keeps Browser Mod's close button without a visible title
+# no title: the card draws its own header (show_header: true below)
 card:
   type: custom:entity-control-card
   entity: more_info.entityId
   layout: popup
+  show_header: true
 ```
 
 - The state in big text with the time since it changed, then one tall control, then buttons. The card draws no background, so it sits on the dialog.
 - **Light**: a brightness bar, power, and (only when the light supports them) a color wheel, a color temperature bar, color swatches and an effect list.
 - **Fan**: a stepped control when the fan has up to 8 speed steps (`percentage_step`), otherwise a bar. Oscillate, direction and preset buttons show only when the fan supports them.
 - **Cover**: a position bar (`invert_position` works), open, stop and close, 0, 25, 75 and 100 percent buttons, and a tilt bar when the cover has tilt.
-- `show_header: true` adds the area and name at the top. Leave it off when the popup has a title.
+- `show_header: true` draws the header: a close button, the icon (`show_icon: false` hides it, `icon` overrides it), and the area above the name. The close button closes the Browser Mod popup (`browser_mod.close_popup` on this browser). With it, leave the popup card's `title` unset so Browser Mod draws no header of its own.
+- Without `show_header`, set `title: " "` on the popup card to keep Browser Mod's close button.
 - It uses the theme's text color and `--primary-color`. Optional variables: `--entity-control-card-popup-track-background`, `--entity-control-card-popup-selected-background`, `--entity-control-card-popup-selected-text-color`, `--entity-control-card-popup-background`.
 - A Browser Mod popup lives outside the view, so a per-view theme does not reach it. Set what you need in the popup's `popup_styles`.
 
