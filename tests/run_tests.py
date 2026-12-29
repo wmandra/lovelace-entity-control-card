@@ -1359,6 +1359,25 @@ def run():
         check("popup: a selected button is filled with the accent color and white text", js(f"getComputedStyle({sr}.querySelector('.bar .btn.sel')).color") == "rgb(255, 255, 255)")
         make("light.rgb", layout="popup", height=200)
         check("popup: height sets the control's height", abs(box(".track")[3] - 200) < 1, box(".track")[3])
+        # Camera popup: HA's stream element with its controls on.
+        js("""() => {
+          window.states['camera.front'] = { state: 'idle', attributes: { friendly_name: 'Front Door', supported_features: 2 } };
+          window.helperCalls = [];
+          window.loadCardHelpers = async () => ({ createCardElement: (c) => { window.helperCalls.push(c); } });
+        }""")
+        make("camera.front", layout="popup", show_header=True)
+        page.wait_for_timeout(150)
+        check("camera popup: while HA has not loaded the player it shows a note and asks HA to load it", ptxt(".cam .note") == "Loading the camera..." and js("window.helperCalls.length") == 1 and js("window.helperCalls[0].camera_view") == "live", [ptxt(".cam .note"), js("window.helperCalls")])
+        js("""() => { customElements.define('ha-camera-stream', class extends HTMLElement {}); }""")
+        page.wait_for_timeout(250)
+        st = f"{sr}.querySelector('.cam ha-camera-stream')"
+        check("camera popup: once loaded, the player is mounted with controls on and sound off", js(f"!!{st}") and js(f"{st}.controls") is True and js(f"{st}.muted") is True and js(f"{st}.stateObj.entity_id || {st}.stateObj.attributes.friendly_name") == "Front Door", js(f"!!{st}"))
+        check("camera popup: no state text, but the header with a close button", pcount(".big") == 0 and pcount('.head [data-act="close"]') == 1 and ptxt(".head .title") == "Front Door")
+        js("""() => { window.states['camera.front'] = { ...window.states['camera.front'], state: 'streaming' }; document.querySelector('entity-control-card').hass = window.makeHass(); }""")
+        check("camera popup: a state change updates the player without rebuilding it", js(f"{st}.stateObj.state") == "streaming" and js(f"{sr}.querySelectorAll('ha-camera-stream').length") == 1)
+        make("camera.front", layout="popup")
+        page.wait_for_timeout(100)
+        check("camera popup: without the header there is only the player", pcount(".head") == 0 and pcount("ha-camera-stream") == 1)
         make("more_info.entityId", layout="popup")
         check("popup: the placeholder entity shows a neutral note, not an error", pcount(".missing") == 0 and pcount(".hint") == 1)
         make("light.nope", layout="popup")

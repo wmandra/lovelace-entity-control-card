@@ -60,7 +60,7 @@ hold_action:
 | `controls` | by entity | Thermostat and media player. `none`, or a block: `type` and its options (below). Thermostat default `setpoint`, media player default `volume`. |
 | `toggle_target` | `playback` | Media player. What a tap does: `playback` (play and pause) or `power` (`media_player.toggle`). |
 | `height` | `100px` | A number (pixels) or any CSS length. In a popup it is the height of the tall control (default `300px`). |
-| `layout` | `tile` | `tile` or `popup` (light, fan and cover; see [Popup layout](#popup-layout)). `popup_mode: true` does the same. |
+| `layout` | `tile` | `tile` or `popup` (light, fan, cover and camera; see [Popup layout](#popup-layout)). `popup_mode: true` does the same. |
 | `width` | `120px` | Popup only. Width of the tall control (a number or any CSS length). |
 | `show_header` | `false` | Popup only. A header with a close button, the icon and the area above the name. |
 | `show_colors`, `show_effects` | `true` | Popup, lights only. `false` hides the color swatches or the effect list. |
@@ -129,7 +129,7 @@ CSS variables (card-mod or a theme): `--entity-control-card-background`, `--enti
 
 ## Popup layout
 
-`layout: popup` (or `popup_mode: true`) turns the card into the body of a more-info style dialog, for a [Browser Mod](https://github.com/thomasloven/hass-browser_mod) popup (`custom:popup-card`) or any dialog. It works for lights, fans and covers; other entities keep the normal tile.
+`layout: popup` (or `popup_mode: true`) turns the card into the body of a more-info style dialog, for a [Browser Mod](https://github.com/thomasloven/hass-browser_mod) popup (`custom:popup-card`) or any dialog. It works for lights, fans, covers and cameras; other entities keep the normal tile.
 
 ```yaml
 type: custom:popup-card
@@ -141,6 +141,7 @@ card:
   show_header: true
 ```
 
+- **Camera**: HA's own live player with its controls on (play, mute, picture in picture, full screen), the same one the more-info dialog uses. There is no state text, only the optional header. Set the Browser Mod popup `initial_style: wide`. HA loads the player on first use; if it can't, the card says so.
 - The state in big text with the time since it changed, then one tall control, then buttons. The card draws no background, so it sits on the dialog.
 - **Light**: a brightness bar, power, and (only when the light supports them) a color wheel, a color temperature bar, color swatches and an effect list.
 - **Fan**: a stepped control when the fan has up to 8 speed steps (`percentage_step`), otherwise a bar. Oscillate, direction and preset buttons show only when the fan supports them.

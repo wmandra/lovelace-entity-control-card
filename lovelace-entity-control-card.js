@@ -316,7 +316,7 @@ const EC_ICONS = {
  * The body of a more-info style dialog for a light, fan or cover: the state in big text, a tall
  * vertical control, mode buttons and presets. It draws no background of its own, so it sits on a
  * Browser Mod popup (or any dialog). Other domains keep the normal tile. */
-const EC_POP_DOMAINS = ["light", "fan", "cover"];
+const EC_POP_DOMAINS = ["light", "fan", "cover", "camera"];
 const EC_POP_SWATCHES = [[240, 146, 47], [245, 194, 143], [252, 224, 208], [255, 255, 255], [123, 164, 247], [197, 145, 245], [242, 155, 234], [240, 114, 87]];
 const EC_POP_COVER_PRESETS = [0, 25, 75, 100];
 const EC_POP_MAX_STEPS = 8;
@@ -390,6 +390,10 @@ const EC_POP_CSS = `
   .btn.round { padding: 0; width: 48px; }
   .btn.sel { background: var(--entity-control-card-popup-selected-background, var(--ec-pop-fill, var(--primary-color))); color: var(--entity-control-card-popup-selected-text-color, #fff); }
   .btn.pill { background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); }
+  .stage.camstage { align-self: stretch; padding: 0 12px; }
+  .cam { width: 100%; min-height: 120px; display: flex; align-items: center; justify-content: center; border-radius: var(--entity-control-card-popup-camera-radius, 12px); overflow: hidden; background: #000; }
+  .cam ha-camera-stream { display: block; width: 100%; }
+  .cam .note { padding: 24px; color: #fff; font-size: 13px; text-align: center; }
   .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
   .btn, .step, .swatch { transition: background-color 0.15s ease, transform 0.1s ease, filter 0.15s ease; }
   @media (hover: hover) {
@@ -441,6 +445,7 @@ const EC_POPUP_METHODS = {
   _popSigOf(stateObj) {
     const d = ecDomain(this._config.entity);
     const a = stateObj.attributes || {};
+    if (d === "camera") return "camera";
     if (d === "light") {
       const c = ecLightCaps(stateObj);
       return `light|${c.dim}|${c.color}|${c.temp}|${c.effects}|${a.effect_list ? a.effect_list.join(",") : ""}|${this._popModeNow(stateObj)}`;
@@ -472,7 +477,8 @@ const EC_POPUP_METHODS = {
     let bar = "";
     let extra = "";
     const btn = (act, val, icon, cls, title) => `<button class="btn ${cls || "round"}" data-act="${act}" data-val="${ecEsc(val)}" title="${ecEsc(title || "")}"><ha-icon icon="${icon}"></ha-icon></button>`;
-    if (d === "light") {
+    if (d === "camera") stage = '<div class="cam"></div>';
+    else if (d === "light") {
       const c = ecLightCaps(stateObj);
       if (mode === "none") stage = "";
       else if (mode === "brightness") stage = `<div class="track bottom" data-kind="brightness" style="height:${height}"><div class="pfill"></div></div>`;
@@ -519,8 +525,8 @@ const EC_POPUP_METHODS = {
       <style>${EC_POP_CSS}</style>
       <ha-card class="pop"${tw ? ` style="--ec-pop-track-width:${ecEsc(tw)}"` : ""}>
         ${showHeader ? `<div class="head"><button class="btn round close" data-act="close" title="Close"><ha-icon icon="mdi:close"></ha-icon></button>${cfg.show_icon === false || cfg.icon === "none" ? "" : '<div class="hicon"></div>'}<div class="names">${hasArea ? `<div class="area">${ecEsc(area)}</div>` : ""}<div class="title">${ecEsc(title)}</div></div></div>` : ""}
-        <div class="state"><div class="big"></div><div class="since"></div></div>
-        ${stage ? `<div class="stage">${stage}</div>` : ""}
+        ${d === "camera" ? "" : '<div class="state"><div class="big"></div><div class="since"></div></div>'}
+        ${stage ? `<div class="stage${d === "camera" ? " camstage" : ""}">${stage}</div>` : ""}
         ${bar}
         ${extra}
       </ha-card>`;
@@ -531,8 +537,37 @@ const EC_POPUP_METHODS = {
       if (!useState) this._popIcon.setAttribute("icon", cfg.icon || EC_ICONS[d] || "mdi:help-circle");
       hicon.appendChild(this._popIcon);
     } else this._popIcon = null;
+    this._popStream = null;
+    if (d === "camera") this._popMountCamera(stateObj);
     this._popBind();
     this._popUpdate();
+  },
+
+  /* The live picture is HA's own stream element with its controls on (play, mute, picture in picture, full screen),
+     the same one the more-info dialog uses. HA loads it lazily, so a camera card is created once to load it. */
+  _popMountCamera(stateObj) {
+    const host = this.shadowRoot.querySelector(".cam");
+    if (!host) return;
+    const make = () => {
+      if (!host.isConnected || this._popStream) return;
+      host.textContent = "";
+      const el = document.createElement("ha-camera-stream");
+      el.controls = true;
+      el.muted = true;
+      el.hass = this._hass;
+      el.stateObj = this._mainObj() || stateObj;
+      host.appendChild(el);
+      this._popStream = el;
+    };
+    if (customElements.get("ha-camera-stream")) return make();
+    host.innerHTML = '<div class="note">Loading the camera...</div>';
+    if (window.loadCardHelpers) {
+      window.loadCardHelpers().then((h) => h.createCardElement({ type: "picture-entity", entity: this._config.entity, camera_view: "live" })).catch(() => {});
+    }
+    Promise.race([customElements.whenDefined("ha-camera-stream"), new Promise((r) => setTimeout(r, 8000))]).then(() => {
+      if (customElements.get("ha-camera-stream")) make();
+      else if (host.isConnected) host.innerHTML = '<div class="note">The camera player is not available here.</div>';
+    });
   },
 
   _popBind() {
@@ -685,6 +720,17 @@ const EC_POPUP_METHODS = {
     const cfg = this._config;
     const d = ecDomain(cfg.entity);
     const a = stateObj.attributes || {};
+    if (d === "camera") {
+      if (this._popStream) {
+        this._popStream.hass = this._hass;
+        if (this._popStream.stateObj !== stateObj) this._popStream.stateObj = stateObj;
+      }
+      if (this._popIcon && this._popIcon.localName === "ha-state-icon") {
+        this._popIcon.hass = this._hass;
+        this._popIcon.stateObj = stateObj;
+      }
+      return;
+    }
     const pre = this._popPreview;
     const on = ecIsOn(d, stateObj);
     const unavailable = stateObj.state === "unavailable";
@@ -1836,7 +1882,7 @@ const EC_HELPERS = {
   icon: "Leave empty for the entity's icon. Templates, and none to hide the icon, are written in YAML.",
   state_entity: "Optional. Every state display (on or off, the fill, the second line) follows this entity, or one of its attributes, instead of the main entity.",
   disable_state_style: "The tile never shows a fill or an active icon.",
-  layout: "Light, fan and cover. Popup is the body of a more-info style dialog with no background of its own. For a Browser Mod popup.",
+  layout: "Light, fan, cover and camera. Popup is the body of a more-info style dialog with no background of its own. For a Browser Mod popup.",
   show_colors: "Popup only. Lights that support color.",
   show_effects: "Popup only. Lights that have effects.",
   show_header: "Popup only. A Browser Mod popup with a title already has a header; leave this off then.",
