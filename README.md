@@ -61,7 +61,9 @@ hold_action:
 | `toggle_target` | `playback` | Media player. What a tap does: `playback` (play and pause) or `power` (`media_player.toggle`). |
 | `height` | `100px` | A number (pixels) or any CSS length. In a popup it is the height of the tall control (default `300px`). |
 | `layout` | `tile` | `tile` or `popup` (light, fan and cover; see [Popup layout](#popup-layout)). `popup_mode: true` does the same. |
+| `width` | `120px` | Popup only. Width of the tall control (a number or any CSS length). |
 | `show_header` | `false` | Popup only. Shows the area above the name at the top. |
+| `show_colors`, `show_effects` | `true` | Popup, lights only. `false` hides the color swatches or the effect list. |
 | `color` | theme | Fill and icon color when on, any CSS color. Without it the card uses the light's own color, then the theme's state colors (`--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-active-color`, `--state-active-color`; inactive for off), so a theme change applies everywhere. |
 | `tap_action` | `toggle` | `toggle`, `none`, or any Home Assistant action. |
 | `hold_action` | `none` | `none`, `more-info` (the stock dialog), or any action. For a Browser Mod popup use `fire-dom-event`. Hold takes half a second and is not also a tap. |

@@ -364,7 +364,7 @@ const EC_POP_CSS = `
   .big { font-size: 48px; line-height: 1.1; font-weight: 400; }
   .since { font-size: 14px; color: var(--secondary-text-color); margin-top: 4px; min-height: 1.2em; }
   .stage { display: flex; justify-content: center; }
-  .track { position: relative; width: var(--ec-pop-track-width, 180px); border-radius: var(--entity-control-card-popup-track-radius, 24px); overflow: hidden; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); touch-action: none; cursor: pointer; }
+  .track { position: relative; width: var(--ec-pop-track-width, 120px); border-radius: var(--entity-control-card-popup-track-radius, 24px); overflow: hidden; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); touch-action: none; cursor: pointer; }
   .track.dim { opacity: 0.5; }
   .pfill { position: absolute; left: 0; right: 0; background: var(--ec-pop-fill, var(--primary-color)); opacity: 0.55; pointer-events: none; transition: height 0.2s ease; }
   .track.bottom .pfill { bottom: 0; }
@@ -376,7 +376,7 @@ const EC_POP_CSS = `
   .track.temp { background: linear-gradient(to top, #ffa94d, #fff3e0 50%, #b9d8ff); }
   .track.temp .pfill { background: none; opacity: 1; height: 0; }
   .track.temp .mark { position: absolute; left: 0; right: 0; height: 4px; margin-top: -2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
-  .steps { display: flex; flex-direction: column-reverse; width: var(--ec-pop-track-width, 180px); border-radius: 24px; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); padding: 3px; box-sizing: border-box; gap: 3px; }
+  .steps { display: flex; flex-direction: column-reverse; width: var(--ec-pop-track-width, 120px); border-radius: 24px; background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); padding: 3px; box-sizing: border-box; gap: 3px; }
   .step { flex: 1 1 0; display: flex; align-items: center; justify-content: center; flex-direction: column; border-radius: 21px; cursor: pointer; font-size: 16px; font-weight: 500; appearance: none; border: 0; background: none; color: inherit; font-family: inherit; }
   .step.sel { background: var(--ec-pop-fill, var(--primary-color)); color: var(--entity-control-card-popup-selected-text, #fff); }
   .wheel { position: relative; width: 240px; height: 240px; border-radius: 50%; touch-action: none; cursor: crosshair; background: radial-gradient(circle closest-side, #fff, rgba(255,255,255,0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
@@ -385,7 +385,7 @@ const EC_POP_CSS = `
   .bar .sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--divider-color, rgba(255,255,255,.2)); }
   .btn { appearance: none; border: 0; background: none; color: inherit; font-family: inherit; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; height: 48px; padding: 0 14px; border-radius: 24px; cursor: pointer; --mdc-icon-size: 22px; }
   .btn.round { padding: 0; width: 48px; }
-  .btn.sel { background: var(--entity-control-card-popup-selected-background, color-mix(in srgb, currentColor 88%, transparent)); color: var(--entity-control-card-popup-selected-text-color, var(--card-background-color, #1c1c1c)); }
+  .btn.sel { background: var(--entity-control-card-popup-selected-background, var(--ec-pop-fill, var(--primary-color))); color: var(--entity-control-card-popup-selected-text-color, #fff); }
   .btn.pill { background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); }
   .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
   .gradient { width: 28px; height: 28px; border-radius: 50%; }
@@ -453,6 +453,7 @@ const EC_POPUP_METHODS = {
     const height = cfg.height === undefined || cfg.height === "" ? "300px" : /^\d+(\.\d+)?$/.test(String(cfg.height)) ? `${cfg.height}px` : cfg.height;
     const mode = this._popModeNow(stateObj);
     this._popSig = this._popSigOf(stateObj);
+    const tw = cfg.width === undefined || cfg.width === "" ? "" : /^\d+(\.\d+)?$/.test(String(cfg.width)) ? `${cfg.width}px` : cfg.width;
     let stage = "";
     let bar = "";
     let extra = "";
@@ -468,8 +469,8 @@ const EC_POPUP_METHODS = {
       if (c.color) modes.push(`<button class="btn round" data-act="mode" data-val="color" title="Color"><span class="gradient hue"></span></button>`);
       if (c.temp) modes.push(`<button class="btn round" data-act="mode" data-val="temp" title="Color temperature"><span class="gradient kelvin"></span></button>`);
       bar = `<div class="bar">${btn("power", "", EC_POP_ICONS.power, "round", "Turn on or off")}${modes.length > 1 ? `<span class="sep"></span>${modes.join("")}` : ""}</div>`;
-      if (c.color) extra += `<div class="swatches">${EC_POP_SWATCHES.map((rgb) => `<button class="swatch" data-act="rgb" data-val="${rgb.join(",")}" style="background:rgb(${rgb.join(",")})" title="Color"></button>`).join("")}</div>`;
-      if (c.effects) extra += `<select class="sel" data-act="effect" title="Effect"><option value="">Effect</option>${stateObj.attributes.effect_list.map((e) => `<option value="${ecEsc(e)}">${ecEsc(e)}</option>`).join("")}</select>`;
+      if (c.color && cfg.show_colors !== false) extra += `<div class="swatches">${EC_POP_SWATCHES.map((rgb) => `<button class="swatch" data-act="rgb" data-val="${rgb.join(",")}" style="background:rgb(${rgb.join(",")})" title="Color"></button>`).join("")}</div>`;
+      if (c.effects && cfg.show_effects !== false) extra += `<select class="sel" data-act="effect" title="Effect"><option value="">Effect</option>${stateObj.attributes.effect_list.map((e) => `<option value="${ecEsc(e)}">${ecEsc(e)}</option>`).join("")}</select>`;
     } else if (d === "fan") {
       const n = ecFanSteps(stateObj);
       if (n) {
@@ -502,7 +503,7 @@ const EC_POPUP_METHODS = {
     const title = showHeader ? (typeof cfg.name === "string" && cfg.name !== "" ? cfg.name : ecName({ entity: cfg.entity, name: [{ type: "entity" }] }, this._hass, stateObj)) : "";
     this.shadowRoot.innerHTML = `
       <style>${EC_POP_CSS}</style>
-      <ha-card class="pop">
+      <ha-card class="pop"${tw ? ` style="--ec-pop-track-width:${ecEsc(tw)}"` : ""}>
         ${showHeader ? `<div class="head">${hasArea ? `<div class="area">${ecEsc(area)}</div>` : ""}<div class="title">${ecEsc(title)}</div></div>` : ""}
         <div class="state"><div class="big"></div><div class="since"></div></div>
         ${stage ? `<div class="stage">${stage}</div>` : ""}
@@ -800,6 +801,7 @@ class EntityControlCard extends HTMLElement {
     if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
     if (config.layout !== undefined && !["tile", "popup"].includes(config.layout)) throw new Error("'layout' must be tile or popup");
     if (config.popup_mode !== undefined && typeof config.popup_mode !== "boolean") throw new Error("'popup_mode' must be true or false");
+    for (const k of ["show_colors", "show_effects"]) if (config[k] !== undefined && typeof config[k] !== "boolean") throw new Error(`'${k}' must be true or false`);
     if (config.show_header !== undefined && typeof config.show_header !== "boolean") throw new Error("'show_header' must be true or false");
     this._config = { ...config };
     this._popup = ecPopupMode(this._config);
@@ -1737,6 +1739,8 @@ const EC_LABELS = {
   invert_position: "Flip cover position",
   layout: "Layout",
   show_header: "Show the area and name at the top",
+  show_colors: "Show the color swatches",
+  show_effects: "Show the effect list",
   show_controls: "Show controls",
   height: "Height",
   color: "Color",
@@ -1781,6 +1785,8 @@ const EC_HELPERS = {
   state_entity: "Optional. Every state display (on or off, the fill, the second line) follows this entity, or one of its attributes, instead of the main entity.",
   disable_state_style: "The tile never shows a fill or an active icon.",
   layout: "Light, fan and cover. Popup is the body of a more-info style dialog with no background of its own. For a Browser Mod popup.",
+  show_colors: "Popup only. Lights that support color.",
+  show_effects: "Popup only. Lights that have effects.",
   show_header: "Popup only. A Browser Mod popup with a title already has a header; leave this off then.",
   invert_position: "The slider shows how closed the cover is: full means closed, and dragging right closes it. The percentage shown flips too.",
   icon_animation: "Fan only.",
@@ -1858,7 +1864,10 @@ class EntityControlCardEditor extends HTMLElement {
       },
     ];
     if (EC_POP_DOMAINS.includes(d)) features.push({ name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "tile", label: "Tile" }, { value: "popup", label: "Popup (for a Browser Mod popup)" }] } } });
-    if (EC_POP_DOMAINS.includes(d) && (data.layout === "popup" || data.popup_mode === true)) features.push({ name: "show_header", selector: { boolean: {} } });
+    if (EC_POP_DOMAINS.includes(d) && (data.layout === "popup" || data.popup_mode === true)) {
+      features.push({ name: "show_header", selector: { boolean: {} } });
+      if (d === "light") features.push({ name: "show_colors", selector: { boolean: {} } }, { name: "show_effects", selector: { boolean: {} } });
+    }
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });
     if (d === "cover") features.push({ name: "invert_position", selector: { boolean: {} } });
     if (d === "cover" || d === "climate" || d === "media_player") features.push({ name: "show_controls", selector: { boolean: {} } });
