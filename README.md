@@ -116,7 +116,7 @@ toggle_target: power    # tap switches power instead of play and pause
 
 ## Gestures
 
-- **Tap** runs `tap_action`. **Hold** runs `hold_action`.
+- **Tap** runs `tap_action`. **Hold** runs `hold_action` when you release after the hold time (a ripple, and a haptic tick on a phone, mark that the hold time was reached). Running it on release means a popup it opens never receives the release.
 - On a slider, a horizontal drag sets the value. The service is called when you let go, and the tile shows the chosen value meanwhile. A vertical drag still scrolls the page.
 - Keyboard: Enter or Space taps, left and right arrows change a slider by 5.
 - Inside a horizontal scroller, use [`gesture: edges`](https://github.com/wmandra/lovelace-horizontal-scroller-card) so dragging a slider does not scroll the row. Unverified: sliders in a row with `gesture: anywhere`.

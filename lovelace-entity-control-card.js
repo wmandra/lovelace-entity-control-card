@@ -1597,7 +1597,6 @@ class EntityControlCard extends HTMLElement {
         this._tapAt = { x: this._g.x, y: this._g.y };
         this._ripple();
         this._tapAt = null;
-        this._action("hold");
       }
     }, EC_HOLD_MS);
   }
@@ -1637,6 +1636,11 @@ class EntityControlCard extends HTMLElement {
     if (g.dragging) {
       this._haptic();
       this._commit(this._valueAt(e.clientX));
+      return;
+    }
+    /* The hold action runs when the finger or button is released, so what it opens (a popup) never receives the release. */
+    if (g.hold && !g.moved) {
+      this._action("hold");
       return;
     }
     if (!g.moved && !g.hold) {
@@ -2445,13 +2449,22 @@ class EntityControlBadge extends HTMLElement {
       if (!this._hasAction("hold")) return;
       this._holdTimer = setTimeout(() => {
         this._held = true;
-        this._action("hold");
       }, EC_BADGE_HOLD_MS);
     });
     el.addEventListener("pointermove", (e) => {
       if (this._start && Math.hypot(e.clientX - this._start.x, e.clientY - this._start.y) > EC_DRAG_PX) clearTimeout(this._holdTimer);
     });
-    for (const t of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(t, () => clearTimeout(this._holdTimer));
+    /* The hold action runs on release, so what it opens (a popup) never receives the release. */
+    el.addEventListener("pointerup", () => {
+      clearTimeout(this._holdTimer);
+      if (this._held && this._hasAction("hold")) this._action("hold");
+    });
+    for (const t of ["pointercancel", "pointerleave"]) {
+      el.addEventListener(t, () => {
+        clearTimeout(this._holdTimer);
+        this._held = false;
+      });
+    }
     el.addEventListener("contextmenu", (e) => {
       if (this._hasAction("hold")) e.preventDefault();
     });
