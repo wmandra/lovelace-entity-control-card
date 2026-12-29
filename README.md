@@ -165,7 +165,7 @@ icon: mdi:water
 secondary: "{{ states('sensor.water_flow') }} gpm"
 ```
 
-Edit templates in YAML: the visual editor's icon picker does not take template text.
+Edit templates in YAML: the visual editor's icon picker and name selector do not take template text. `icon: none` (no icon), `name: ""` (no name) and a switch button's own `icon` and `name` are also YAML only.
 
 ## One media button for several players
 
@@ -188,7 +188,7 @@ players:
     icon: mdi:cast
 ```
 
-The first player whose `when` rules match drives the tile, exactly as a media-player `state_entity` does (title, volume text, colors, buttons, tap and `more-info`). A player may also set its own `name` and `icon`. A player with no `icon` shows its own entity's icon (not the tile's `icon`); the tile's icon only applies when no player matches. A player with no `when` always matches, so put the fallback last; if nothing matches the tile is the main `entity` (or `state_entity`). A `when` is one rule or a list that must all match; a rule has `state` or `state_not` (a value or a list), optionally an `attribute` and an `entity` (default: the player itself). `players` needs a media player `entity`, and the visual editor keeps the list but does not edit it yet, so write it in YAML.
+The first player whose `when` rules match drives the tile, exactly as a media-player `state_entity` does (title, volume text, colors, buttons, tap and `more-info`). A player may also set its own `name` and `icon`. A player with no `icon` shows its own entity's icon (not the tile's `icon`); the tile's icon only applies when no player matches. A player with no `when` always matches, so put the fallback last; if nothing matches the tile is the main `entity` (or `state_entity`). A `when` is one rule or a list that must all match; a rule has `state` or `state_not` (a value or a list), optionally an `attribute` and an `entity` (default: the player itself). `players` needs a media player `entity`. The visual editor edits it in a Players panel (media player tiles only): a numbered tab per player, with a plus tab, move before and after, duplicate and delete, and the player's entity, name, icon and rules. A new player starts as the tile's own entity.
 
 The template way, still supported:
 
@@ -228,4 +228,4 @@ badges:
 | `tap_action` | `more-info` with an entity, otherwise `none` | Any Home Assistant action, including `navigate` and `fire-dom-event`. |
 | `hold_action` | `none` | Same. A long press runs this and is not also a tap. |
 
-It is a normal pill that follows the theme: `--ha-badge-size` (default 36px) and `--ha-badge-border-radius` size it, and the background, border and shadow come from the `--ha-card-*` variables. `visibility` rules work as for any badge. The badge appears in Home Assistant's badge picker, and its editor is the standard form (templates go in the text fields).
+It is a normal pill that follows the theme: `--ha-badge-size` (default 36px) and `--ha-badge-border-radius` size it, and the background, border and shadow come from the `--ha-card-*` variables. `visibility` rules work as for any badge. The badge appears in Home Assistant's badge picker, and its editor is the standard form with Appearance and Interactions groups (templates go in the text fields).

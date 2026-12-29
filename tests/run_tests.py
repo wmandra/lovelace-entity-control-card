@@ -871,8 +871,8 @@ def run():
             B.getStubConfig({}), B.getStubConfig()]; }""")
         check("badge: the stub (and so the picker preview) is a sensor, one with a unit first", stubs == [{"type": "custom:entity-control-badge", "entity": "sensor.temp"}, {"type": "custom:entity-control-badge", "entity": "sensor.plain"}, {"type": "custom:entity-control-badge", "entity": "light.a"}, {"type": "custom:entity-control-badge", "entity": ""}, {"type": "custom:entity-control-badge", "entity": ""}], stubs)
         check("card: registered with a preview, and the stub is a light", js("() => [window.customCards.some(c => c.type === 'entity-control-card' && c.preview === true), customElements.get('entity-control-card').getStubConfig({states: {'switch.a': {}, 'light.b': {}}}), customElements.get('entity-control-card').getStubConfig({states: {}})]") == [True, {"entity": "light.b"}, {"entity": "light.example"}])
-        form = js("() => { const f = customElements.get('entity-control-badge').getConfigForm(); return [f.schema.map(x => x.name), f.computeLabel({name: 'color'}), f.computeHelper({name: 'color'}) !== undefined]; }")
-        check("badge: its editor form lists the fields", form == [["entity", "state", "icon", "color", "transparent", "tap_action", "hold_action"], "Icon colour", True], form)
+        form = js("() => { const f = customElements.get('entity-control-badge').getConfigForm(); const names = (s) => s.flatMap(x => x.schema ? names(x.schema) : [x.name]); return [f.schema.filter(x => !x.type).map(x => x.name), f.schema.filter(x => x.type === 'expandable').map(x => [x.name, x.title, x.flatten === true, names(x.schema)]), f.computeLabel({name: 'color'}), f.computeHelper({name: 'color'}) !== undefined]; }")
+        check("badge: its editor form has Content fields and flattened Appearance and Interactions groups", form == [["entity", "state", "icon", "color"], [["appearance", "Appearance", True, ["transparent"]], ["interactions", "Interactions", True, ["tap_action", "hold_action"]]], "Icon colour", True], form)
         for bad in [{"entity": "bad"}, {"entity": 5}, {"state": 3}, {"icon": {}}, {"color": True}, {"transparent": "yes"}, {"tap_action": "more-info"}, {"hold_action": []}]:
             ok = js("(c) => { try { document.createElement('entity-control-badge').setConfig({type: 'custom:entity-control-badge', ...c}); return false; } catch (e) { return true; } }", bad)
             check(f"badge: a bad config is rejected {bad}", ok)
@@ -1121,6 +1121,73 @@ def run():
         setvar("--entity-control-card-secondary-text-color", "rgb(1, 2, 3)")
         check("--entity-control-card-secondary-text-color sets the state line color", sec() == "rgb(1, 2, 3)", sec())
         clearvar("--entity-control-card-secondary-text-color")
+
+        # editor: named flattened groups, helpers, players tabs
+        r = js(
+            """() => {
+              const mk = (cfg) => { const e = document.createElement('entity-control-card-editor'); e.setConfig(cfg); e._hass = window.makeHass(); document.body.appendChild(e); const got = []; e.addEventListener('config-changed', ev => got.push(ev.detail.config)); return {e, got, root: e.shadowRoot}; };
+              const ch = (f, v) => f.dispatchEvent(new CustomEvent('value-changed', {detail: {value: v}}));
+              const out = {};
+              const a = mk({type: 'custom:entity-control-card', entity: 'switch.one'});
+              out.groups = a.e._form.schema.filter(g => g.type === 'expandable').map(g => [g.name, g.title, g.flatten === true]);
+              out.help = ['name', 'icon', 'state_entity'].map(k => typeof a.e._form.computeHelper({name: k}) === 'string');
+              out.panelHiddenForSwitch = a.root.querySelector('.players').hidden;
+              const m = mk({type: 'custom:entity-control-card', entity: 'media_player.off', players: [{entity: 'media_player.sp', icon: 'mdi:spotify', when: {state: 'playing'}}, {entity: 'media_player.off'}, {entity: 'media_player.tv', when: [{state_not: 'off'}, {attribute: 'source', state: ['A']}]}]});
+              const q = (s) => m.root.querySelector(s);
+              const qa = (s) => [...m.root.querySelectorAll(s)];
+              const last = () => m.got[m.got.length - 1];
+              out.shown = [q('.players').hidden, qa('.tabs .tab:not(.add)').length, q('.pform').data, qa('.rulebox').length, q('.pform').schema.map(x => x.name), q('.pform').schema[0].selector.entity.domain];
+              ch(q('.pform'), {entity: 'media_player.sp', name: 'Spot', icon: ''});
+              out.edit = last().players[0];
+              qa('.tabs .tab:not(.add)')[2].click();
+              out.tab3 = [q('.pform').data.entity, qa('.rulebox').length];
+              ch(qa('.rulebox ha-form')[1], {attribute: 'source', state: ['B'], state_not: []});
+              out.ruleEdit = last().players[2].when;
+              qa('.rmrule')[1].click();
+              out.ruleRemoved = last().players[2].when;
+              qa('.rmrule')[0].click();
+              out.ruleNone = 'when' in last().players[2];
+              q('.addrule').click();
+              out.ruleAdded = last().players[2].when;
+              qa('.rmrule')[0].click();
+              qa('.tabs .tab:not(.add)')[0].click();
+              q('.iconbtn.next').click();
+              out.moved = [last().players.map(p => p.entity), qa('.tabs .tab.active').length, q('.pform').data.entity];
+              q('.iconbtn.prev').click();
+              q('.iconbtn.copy').click();
+              out.copied = [last().players.length, last().players[1], last().players[0] !== last().players[1]];
+              q('.iconbtn.delete').click();
+              out.deleted = [last().players.map(p => p.entity), q('.pform').data.entity];
+              q('.tabs .tab.add').click();
+              out.added = [last().players.length, last().players[3]];
+              out.validAdded = (() => { try { document.createElement('entity-control-card').setConfig(last()); return 'no error'; } catch (e) { return e.message; } })();
+              ch(m.e._form, {...m.e._form.data, name: 'Media'});
+              out.keptByForm = [last().name, last().players.length];
+              const one = mk({type: 'custom:entity-control-card', entity: 'media_player.off', players: [{entity: 'media_player.sp'}]});
+              one.root.querySelector('.iconbtn.delete').click();
+              out.removedAll = ['players' in one.got[one.got.length - 1], one.root.querySelector('.toolbar').hidden];
+              const none = mk({type: 'custom:entity-control-card', entity: 'media_player.off'});
+              none.root.querySelector('.tabs .tab.add').click();
+              out.firstPlayer = none.got[none.got.length - 1].players;
+              return out;
+            }"""
+        )
+        check("editor: groups have names, are flattened, and some fields have help", r["groups"] == [["features", "Features", True], ["appearance", "Appearance", True], ["interactions", "Interactions", True]] and r["help"] == [True, True, True], [r["groups"], r["help"]])
+        check("editor: the players panel is only for media players", r["panelHiddenForSwitch"] is True and r["shown"][0] is False, [r["panelHiddenForSwitch"], r["shown"][0]])
+        check("editor: players show one tab each, the first player and its rules", r["shown"][1:] == [3, {"entity": "media_player.sp", "name": "", "icon": "mdi:spotify"}, 1, ["entity", "name", "icon"], "media_player"], r["shown"])
+        check("editor: a player edit drops empty fields and keeps its rules", r["edit"] == {"entity": "media_player.sp", "name": "Spot", "when": {"state": "playing"}}, r["edit"])
+        check("editor: another tab shows its own player and rules", r["tab3"] == ["media_player.tv", 2], r["tab3"])
+        check("editor: a rule edit drops empties and keeps the others", r["ruleEdit"] == [{"state_not": "off"}, {"attribute": "source", "state": ["B"]}], r["ruleEdit"])
+        check("editor: removing a rule turns a list of one back into an object", r["ruleRemoved"] == {"state_not": "off"}, r["ruleRemoved"])
+        check("editor: removing the last rule removes when", r["ruleNone"] is False, r["ruleNone"])
+        check("editor: add a rule", r["ruleAdded"] == {}, r["ruleAdded"])
+        check("editor: move after follows the player", r["moved"] == [["media_player.off", "media_player.sp", "media_player.tv"], 1, "media_player.sp"], r["moved"])
+        check("editor: duplicate puts a copy after", r["copied"][0] == 4 and r["copied"][1] == {"entity": "media_player.sp", "name": "Spot", "when": {"state": "playing"}} and r["copied"][2] is True, r["copied"])
+        check("editor: delete removes the player and shows the one before", r["deleted"] == [["media_player.sp", "media_player.off", "media_player.tv"], "media_player.sp"], r["deleted"])
+        check("editor: the plus tab adds a player on the tile's own entity, and the card accepts it", r["added"][0] == 4 and r["added"][1] == {"entity": "media_player.off"} and r["validAdded"] == "no error", [r["added"], r["validAdded"]])
+        check("editor: a form change keeps the players", r["keptByForm"] == ["Media", 4], r["keptByForm"])
+        check("editor: deleting the only player removes the list", r["removedAll"] == [False, True], r["removedAll"])
+        check("editor: the first player is seeded with the tile's entity", r["firstPlayer"] == [{"entity": "media_player.off"}], r["firstPlayer"])
 
         browser.close()
     server.shutdown()

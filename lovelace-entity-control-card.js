@@ -1316,11 +1316,35 @@ const EC_LABELS = {
   modes: "Modes",
   entities: "Switches",
   toggle_target: "Tap toggles",
+  when: "Rules",
+  attribute: "Attribute (instead of the state)",
+  state: "State is",
+  state_not: "State is not",
+};
+
+const EC_PLAYER_SCHEMA = [
+  { name: "entity", required: true, selector: { entity: { domain: "media_player" } } },
+  { name: "name", selector: { text: {} } },
+  { name: "icon", selector: { icon: {} } },
+];
+const EC_RULE_SCHEMA = [
+  { name: "entity", selector: { entity: {} } },
+  { name: "attribute", selector: { text: {} } },
+  { name: "state", selector: { text: { multiple: true } } },
+  { name: "state_not", selector: { text: { multiple: true } } },
+];
+const EC_PLAYER_HELP = {
+  entity: "The first player whose rules match drives the tile. A player without rules always matches, so put it last.",
+  name: "Optional. Replaces the tile's name while this player drives it.",
+  icon: "Optional. Without it the player's own icon shows.",
 };
 
 const EC_CONTROL_LABELS = { setpoint: "Setpoint + and -", modes: "Mode buttons", switches: "Switch buttons", volume: "Volume + and -", none: "None" };
 
 const EC_HELPERS = {
+  name: "Leave empty for the entity's name. Names that are templates, and no name at all (an empty text), are written in YAML.",
+  icon: "Leave empty for the entity's icon. Templates, and none to hide the icon, are written in YAML.",
+  state_entity: "Optional. Every state display (on or off, the fill, the second line) follows this entity, or one of its attributes, instead of the main entity.",
   disable_state_style: "The tile never shows a fill or an active icon.",
   invert_position: "The slider shows how closed the cover is: full means closed, and dragging right closes it. The percentage shown flips too.",
   icon_animation: "Fan only.",
@@ -1354,6 +1378,7 @@ class EntityControlCardEditor extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._form) this._form.hass = hass;
+    this.shadowRoot.querySelectorAll(".players ha-form").forEach((f) => (f.hass = hass));
   }
 
   _domain() {
@@ -1431,9 +1456,11 @@ class EntityControlCardEditor extends HTMLElement {
         },
       },
       ...(EC_CONTROL_TYPES[d] ? [this._controlsSchema(data)] : []),
-      { type: "expandable", title: "Features", icon: "mdi:tune-variant", schema: features },
+      { type: "expandable", name: "features", flatten: true, title: "Features", icon: "mdi:tune-variant", schema: features },
       {
         type: "expandable",
+        name: "appearance",
+        flatten: true,
         title: "Appearance",
         icon: "mdi:palette-outline",
         schema: [
@@ -1443,6 +1470,8 @@ class EntityControlCardEditor extends HTMLElement {
       },
       {
         type: "expandable",
+        name: "interactions",
+        flatten: true,
         title: "Interactions",
         icon: "mdi:gesture-tap",
         schema: [
@@ -1456,8 +1485,37 @@ class EntityControlCardEditor extends HTMLElement {
 
   _build() {
     this._built = true;
-    this.shadowRoot.innerHTML = "<ha-form></ha-form>";
-    this._form = this.shadowRoot.querySelector("ha-form");
+    this.shadowRoot.innerHTML = `
+      <style>
+        ha-form { display: block; }
+        ha-expansion-panel.players { display: block; margin-top: 16px; }
+        .inner { padding: 0 8px 8px; }
+        .help { color: var(--secondary-text-color); font-size: 12px; margin-bottom: 8px; }
+        .tabs { display: flex; align-items: center; border-bottom: 1px solid var(--divider-color); overflow-x: auto; }
+        .tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--secondary-text-color); font: inherit; font-weight: 500; padding: 12px 16px; cursor: pointer; flex: 0 0 auto; }
+        .tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+        .tab.add { margin-left: auto; padding: 8px 12px; }
+        .toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px 0; color: var(--secondary-text-color); }
+        .iconbtn { appearance: none; background: none; border: 0; border-radius: 50%; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: inherit; }
+        .iconbtn:hover { background: var(--secondary-background-color); }
+        .iconbtn[disabled] { opacity: 0.35; cursor: default; pointer-events: none; }
+        .rulebox { border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+        .rulebox button, .addrule { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color); cursor: pointer; }
+        h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 500; color: var(--secondary-text-color); }
+        [hidden] { display: none !important; }
+      </style>
+      <ha-form id="main"></ha-form>
+      <ha-expansion-panel class="players" outlined header="Players (follow the first match)" hidden>
+        <div class="inner">
+          <div class="help">One media button for several players. The first player whose rules match drives the tile.</div>
+          <div class="tabs"></div>
+          <div class="toolbar"></div>
+          <div class="pbody"></div>
+        </div>
+      </ha-expansion-panel>`;
+    this._pSel = 0;
+    this._pSig = null;
+    this._form = this.shadowRoot.querySelector("#main");
     this._form.computeLabel = (s) => EC_LABELS[s.name] || s.name;
     this._form.computeHelper = (s) => {
       const h = EC_HELPERS[s.name];
@@ -1485,6 +1543,168 @@ class EntityControlCardEditor extends HTMLElement {
     }
     this._form.data = data;
     this._form.schema = this._schema(data);
+    this._renderPlayers();
+  }
+
+  /* ---- players: a tab per player, with its rules ---- */
+  _playerList() {
+    const list = this._config.players;
+    return Array.isArray(list) ? list.map((p) => (typeof p === "string" ? { entity: p } : p)) : [];
+  }
+
+  _ruleList(p) {
+    const w = p && p.when;
+    return w === undefined || w === null ? [] : Array.isArray(w) ? w : [w];
+  }
+
+  _emitConfig(out) {
+    this._config = out;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: out }, bubbles: true, composed: true }));
+    this._refresh();
+  }
+
+  _setPlayers(list, select) {
+    if (select !== undefined) this._pSel = select;
+    const { players: _p, ...rest } = this._config;
+    this._emitConfig(list.length ? { ...rest, players: list } : rest);
+  }
+
+  _setRules(rules) {
+    const cur = this._playerList();
+    const { when: _w, ...rest } = cur[this._pSel] || {};
+    cur[this._pSel] = rules.length === 0 ? rest : { ...rest, when: rules.length === 1 ? rules[0] : rules };
+    this._setPlayers(cur);
+  }
+
+  _renderPlayers() {
+    const panel = this.shadowRoot.querySelector("ha-expansion-panel.players");
+    if (!panel) return;
+    panel.hidden = this._domain() !== "media_player";
+    if (panel.hidden) return;
+    const ps = this._playerList();
+    if (this._pSel >= ps.length) this._pSel = Math.max(0, ps.length - 1);
+    const sel = this._pSel;
+    const tabs = panel.querySelector(".tabs");
+    tabs.innerHTML = "";
+    ps.forEach((p, i) => {
+      const b = document.createElement("button");
+      b.className = `tab${i === sel ? " active" : ""}`;
+      b.textContent = String(i + 1);
+      b.title = p.name || p.entity || "";
+      b.addEventListener("click", () => {
+        this._pSel = i;
+        this._renderPlayers();
+      });
+      tabs.appendChild(b);
+    });
+    const add = document.createElement("button");
+    add.className = "tab add";
+    add.title = "Add a player";
+    add.innerHTML = '<ha-icon icon="mdi:plus"></ha-icon>';
+    add.addEventListener("click", () => this._setPlayers([...ps, { entity: this._config.entity || "" }], ps.length));
+    tabs.appendChild(add);
+
+    const bar = panel.querySelector(".toolbar");
+    bar.innerHTML = "";
+    bar.hidden = !ps.length;
+    const body = panel.querySelector(".pbody");
+    if (!ps.length) {
+      this._pSig = null;
+      body.innerHTML = "";
+      return;
+    }
+    const btn = (icon, title, cls, action, disabled) => {
+      const b = document.createElement("button");
+      b.className = `iconbtn ${cls}`;
+      b.title = title;
+      b.disabled = !!disabled;
+      b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+      b.addEventListener("click", action);
+      bar.appendChild(b);
+    };
+    const swap = (to) => {
+      const cur = ps.slice();
+      [cur[sel], cur[to]] = [cur[to], cur[sel]];
+      this._setPlayers(cur, to);
+    };
+    btn("mdi:arrow-left", "Move before", "prev", () => swap(sel - 1), sel === 0);
+    btn("mdi:arrow-right", "Move after", "next", () => swap(sel + 1), sel === ps.length - 1);
+    btn("mdi:content-copy", "Duplicate", "copy", () => {
+      const cur = ps.slice();
+      cur.splice(sel + 1, 0, { ...ps[sel] });
+      this._setPlayers(cur, sel + 1);
+    });
+    btn("mdi:delete", "Delete", "delete", () => {
+      const cur = ps.slice();
+      cur.splice(sel, 1);
+      this._setPlayers(cur, Math.max(0, sel - 1));
+    });
+
+    const p = ps[sel] || {};
+    const sig = `${sel}|${this._ruleList(p).length}`;
+    if (sig !== this._pSig) {
+      this._pSig = sig;
+      body.innerHTML = "";
+      const pf = document.createElement("ha-form");
+      pf.className = "pform";
+      pf.schema = EC_PLAYER_SCHEMA;
+      pf.computeLabel = (sc) => EC_LABELS[sc.name] || sc.name;
+      pf.computeHelper = (sc) => EC_PLAYER_HELP[sc.name];
+      pf.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        if (!ev.detail || !ev.detail.value) return;
+        const cur = this._playerList();
+        const v = ev.detail.value;
+        const next = { ...cur[this._pSel], entity: v.entity };
+        for (const k of ["name", "icon"]) {
+          if (typeof v[k] === "string" && v[k] !== "") next[k] = v[k];
+          else delete next[k];
+        }
+        cur[this._pSel] = next;
+        this._setPlayers(cur);
+      });
+      const h = document.createElement("h4");
+      h.textContent = "Rules (all must match)";
+      const rules = document.createElement("div");
+      this._ruleList(p).forEach((_, r) => {
+        const rb = document.createElement("div");
+        rb.className = "rulebox";
+        const rf = document.createElement("ha-form");
+        rf.schema = EC_RULE_SCHEMA;
+        rf.computeLabel = (sc) => EC_LABELS[sc.name] || sc.name;
+        rf.addEventListener("value-changed", (ev) => {
+          ev.stopPropagation();
+          if (!ev.detail || !ev.detail.value) return;
+          const rs = this._ruleList(this._playerList()[this._pSel]).slice();
+          const out = {};
+          for (const [k, v] of Object.entries(ev.detail.value)) {
+            if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) continue;
+            out[k] = v;
+          }
+          rs[r] = out;
+          this._setRules(rs);
+        });
+        const rm = document.createElement("button");
+        rm.className = "rmrule";
+        rm.textContent = "Remove this rule";
+        rm.addEventListener("click", () => {
+          const rs = this._ruleList(this._playerList()[this._pSel]).slice();
+          rs.splice(r, 1);
+          this._setRules(rs);
+        });
+        rb.append(rf, rm);
+        rules.appendChild(rb);
+      });
+      const addRule = document.createElement("button");
+      addRule.className = "addrule";
+      addRule.textContent = "Add a rule";
+      addRule.addEventListener("click", () => this._setRules([...this._ruleList(this._playerList()[this._pSel]), {}]));
+      body.append(pf, h, rules, addRule);
+    }
+    const pf = body.querySelector("ha-form.pform");
+    pf.data = { entity: p.entity || "", name: p.name || "", icon: p.icon || "" };
+    [...body.querySelectorAll(".rulebox ha-form")].forEach((rf, r) => (rf.data = this._ruleList(p)[r] || {}));
+    if (this._hass) [pf, ...body.querySelectorAll(".rulebox ha-form")].forEach((f) => (f.hass = this._hass));
   }
 
   _changed(ev) {
@@ -1571,9 +1791,18 @@ class EntityControlBadge extends HTMLElement {
         { name: "state", selector: { text: {} } },
         { name: "icon", selector: { text: {} } },
         { name: "color", selector: { text: {} } },
-        { name: "transparent", selector: { boolean: {} } },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
+        { type: "expandable", name: "appearance", flatten: true, title: "Appearance", icon: "mdi:palette-outline", schema: [{ name: "transparent", selector: { boolean: {} } }] },
+        {
+          type: "expandable",
+          name: "interactions",
+          flatten: true,
+          title: "Interactions",
+          icon: "mdi:gesture-tap",
+          schema: [
+            { name: "tap_action", selector: { ui_action: {} } },
+            { name: "hold_action", selector: { ui_action: {} } },
+          ],
+        },
       ],
       computeLabel: (item) => labels[item.name] || item.name,
       computeHelper: (item) => helpers[item.name],
