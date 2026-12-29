@@ -1375,6 +1375,22 @@ def run():
         check("camera popup: no state text, but the header with a close button", pcount(".big") == 0 and pcount('.head [data-act="close"]') == 1 and ptxt(".head .title") == "Front Door")
         js("""() => { window.states['camera.front'] = { ...window.states['camera.front'], state: 'streaming' }; document.querySelector('entity-control-card').hass = window.makeHass(); }""")
         check("camera popup: a state change updates the player without rebuilding it", js(f"{st}.stateObj.state") == "streaming" and js(f"{sr}.querySelectorAll('ha-camera-stream').length") == 1)
+        # The player stays empty (no context in the popup): the live camera card takes over, with video controls on.
+        js("""() => {
+          window.helperCalls = [];
+          window.loadCardHelpers = async () => ({ createCardElement: (c) => {
+            window.helperCalls.push(c);
+            const el = document.createElement('div');
+            el.attachShadow({ mode: 'open' }).innerHTML = '<div id="in"></div>';
+            setTimeout(() => { el.shadowRoot.getElementById('in').attachShadow({ mode: 'open' }).appendChild(document.createElement('video')); }, 200);
+            el.setConfig = () => {};
+            return el;
+          } });
+        }""")
+        make("camera.front", layout="popup")
+        page.wait_for_timeout(4800)
+        has = js(f"(() => {{ const c = {sr}.querySelector('.cam > div'); if (!c) return null; const v = c.shadowRoot.getElementById('in').shadowRoot.querySelector('video'); return v ? v.controls : 'novideo'; }})()")
+        check("camera popup: an empty player is replaced by the live camera card, and its video gets controls", has is True and js("window.helperCalls.at(-1).camera_view") == "live" and js("window.helperCalls.at(-1).entity") == "camera.front", [has, js("window.helperCalls")])
         make("camera.front", layout="popup")
         page.wait_for_timeout(100)
         check("camera popup: without the header there is only the player", pcount(".head") == 0 and pcount("ha-camera-stream") == 1)

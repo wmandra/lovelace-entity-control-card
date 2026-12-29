@@ -141,7 +141,7 @@ card:
   show_header: true
 ```
 
-- **Camera**: HA's own live player with its controls on (play, mute, picture in picture, full screen), the same one the more-info dialog uses. There is no state text, only the optional header. Set the Browser Mod popup `initial_style: wide`. HA loads the player on first use; if it can't, the card says so.
+- **Camera**: HA's own live player with its controls on (play, mute, picture in picture, full screen), the same one the more-info dialog uses. There is no state text, only the optional header. Set the Browser Mod popup `initial_style: wide`. HA loads the player on first use. If HA's player stays empty inside the popup (it needs HA's own connection context), the card uses HA's live camera card instead and turns on the browser's video controls on it. If neither works, the card says so.
 - The state in big text with the time since it changed, then one tall control, then buttons. The card draws no background, so it sits on the dialog.
 - **Light**: a brightness bar, power, and (only when the light supports them) a color wheel, a color temperature bar, color swatches and an effect list.
 - **Fan**: a stepped control when the fan has up to 8 speed steps (`percentage_step`), otherwise a bar. Oscillate, direction and preset buttons show only when the fan supports them.

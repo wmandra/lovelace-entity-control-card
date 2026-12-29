@@ -320,6 +320,25 @@ const EC_POP_DOMAINS = ["light", "fan", "cover", "camera"];
 const EC_POP_SWATCHES = [[240, 146, 47], [245, 194, 143], [252, 224, 208], [255, 255, 255], [123, 164, 247], [197, 145, 245], [242, 155, 234], [240, 114, 87]];
 const EC_POP_COVER_PRESETS = [0, 25, 75, 100];
 const EC_POP_MAX_STEPS = 8;
+const EC_CAM_WAIT_MS = 3000;
+
+/* The first element with this tag name below a node, looking through shadow roots. */
+function ecDeepFind(root, tag) {
+  const scan = (node) => {
+    if (!node) return null;
+    if (node.localName === tag) return node;
+    if (node.shadowRoot) {
+      const r = scan(node.shadowRoot);
+      if (r) return r;
+    }
+    for (const c of node.children || []) {
+      const r = scan(c);
+      if (r) return r;
+    }
+    return null;
+  };
+  return scan(root);
+}
 
 function ecPopupMode(config) {
   return !!config && (config.layout === "popup" || config.popup_mode === true) && EC_POP_DOMAINS.includes(ecDomain(config.entity));
@@ -392,7 +411,7 @@ const EC_POP_CSS = `
   .btn.pill { background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); }
   .stage.camstage { align-self: stretch; padding: 0 12px; }
   .cam { width: 100%; min-height: 120px; display: flex; align-items: center; justify-content: center; border-radius: var(--entity-control-card-popup-camera-radius, 12px); overflow: hidden; background: #000; }
-  .cam ha-camera-stream { display: block; width: 100%; }
+  .cam ha-camera-stream, .cam > * { display: block; width: 100%; }
   .cam .note { padding: 24px; color: #fff; font-size: 13px; text-align: center; }
   .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
   .btn, .step, .swatch { transition: background-color 0.15s ease, transform 0.1s ease, filter 0.15s ease; }
@@ -538,9 +557,40 @@ const EC_POPUP_METHODS = {
       hicon.appendChild(this._popIcon);
     } else this._popIcon = null;
     this._popStream = null;
+    this._popFallbackCard = null;
+    clearTimeout(this._popCamTimer);
+    clearInterval(this._popVideoTimer);
     if (d === "camera") this._popMountCamera(stateObj);
     this._popBind();
     this._popUpdate();
+  },
+
+  /* Fallback: HA's live camera card, with the browser's own video controls turned on (play, mute, picture in picture,
+     full screen) on the video inside it. */
+  _popCamFallback(host) {
+    this._popStream = null;
+    host.innerHTML = '<div class="note">Loading the camera...</div>';
+    const h = window.loadCardHelpers ? window.loadCardHelpers() : Promise.reject(new Error("no helpers"));
+    h.then((helpers) => helpers.createCardElement({ type: "picture-entity", entity: this._config.entity, camera_view: "live", show_name: false, show_state: false, tap_action: { action: "none" }, hold_action: { action: "none" } }))
+      .then((card) => {
+        if (!host.isConnected) return;
+        card.hass = this._hass;
+        host.textContent = "";
+        host.appendChild(card);
+        this._popFallbackCard = card;
+        let tries = 0;
+        clearInterval(this._popVideoTimer);
+        this._popVideoTimer = setInterval(() => {
+          const v = ecDeepFind(card, "video");
+          if (v) {
+            v.controls = true;
+            clearInterval(this._popVideoTimer);
+          } else if (++tries > 60) clearInterval(this._popVideoTimer);
+        }, 500);
+      })
+      .catch(() => {
+        if (host.isConnected) host.innerHTML = '<div class="note">The camera player is not available here.</div>';
+      });
   },
 
   /* The live picture is HA's own stream element with its controls on (play, mute, picture in picture, full screen),
@@ -558,6 +608,10 @@ const EC_POPUP_METHODS = {
       el.stateObj = this._mainObj() || stateObj;
       host.appendChild(el);
       this._popStream = el;
+      /* HA's player needs its connection from HA's context. When it still shows nothing, use the live camera card instead. */
+      this._popCamTimer = setTimeout(() => {
+        if (this._popStream === el && el.isConnected && !(el.shadowRoot && el.shadowRoot.children.length)) this._popCamFallback(host);
+      }, EC_CAM_WAIT_MS);
     };
     if (customElements.get("ha-camera-stream")) return make();
     host.innerHTML = '<div class="note">Loading the camera...</div>';
@@ -721,6 +775,7 @@ const EC_POPUP_METHODS = {
     const d = ecDomain(cfg.entity);
     const a = stateObj.attributes || {};
     if (d === "camera") {
+      if (this._popFallbackCard) this._popFallbackCard.hass = this._hass;
       if (this._popStream) {
         this._popStream.hass = this._hass;
         if (this._popStream.stateObj !== stateObj) this._popStream.stateObj = stateObj;
@@ -858,7 +913,8 @@ class EntityControlCard extends HTMLElement {
   disconnectedCallback() {
     this._dropTemplates();
     this._closeList();
-    for (const t of ["_previewTimer", "_holdTimer", "_spTimer", "_volTimer", "_pendingTimer", "_popPrevTimer"]) clearTimeout(this[t]);
+    for (const t of ["_previewTimer", "_holdTimer", "_spTimer", "_volTimer", "_pendingTimer", "_popPrevTimer", "_popCamTimer"]) clearTimeout(this[t]);
+    clearInterval(this._popVideoTimer);
   }
 
   static getConfigElement() {
