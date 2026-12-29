@@ -147,7 +147,7 @@ card:
 - **Cover**: a position bar (`invert_position` works), open, stop and close, 0, 25, 75 and 100 percent buttons, and a tilt bar when the cover has tilt.
 - `show_header: true` draws the header: a close button, the icon (`show_icon: false` hides it, `icon` overrides it), and the area above the name. The close button closes the Browser Mod popup (it closes the dialog the card sits in). With it, leave the popup card's `title` unset so Browser Mod draws no header of its own.
 - Without `show_header`, set `title: " "` on the popup card to keep Browser Mod's close button.
-- It uses the theme's text color and `--primary-color`. Optional variables: `--entity-control-card-popup-track-background`, `--entity-control-card-popup-selected-background`, `--entity-control-card-popup-selected-text-color`, `--entity-control-card-popup-background`.
+- It uses the theme's text color and `--primary-color`. Optional variables: `--entity-control-card-popup-hover-background`, `--entity-control-card-popup-pressed-background`, `--entity-control-card-popup-track-background`, `--entity-control-card-popup-selected-background`, `--entity-control-card-popup-selected-text-color`, `--entity-control-card-popup-background`.
 - A Browser Mod popup lives outside the view, so a per-view theme does not reach it. Set what you need in the popup's `popup_styles`.
 
 ## Not built

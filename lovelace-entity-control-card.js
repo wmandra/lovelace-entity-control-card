@@ -391,6 +391,17 @@ const EC_POP_CSS = `
   .btn.sel { background: var(--entity-control-card-popup-selected-background, var(--ec-pop-fill, var(--primary-color))); color: var(--entity-control-card-popup-selected-text-color, #fff); }
   .btn.pill { background: var(--entity-control-card-popup-track-background, color-mix(in srgb, currentColor 14%, transparent)); }
   .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
+  .btn, .step, .swatch { transition: background-color 0.15s ease, transform 0.1s ease, filter 0.15s ease; }
+  @media (hover: hover) {
+    .btn:hover { background: var(--entity-control-card-popup-hover-background, color-mix(in srgb, currentColor 16%, transparent)); }
+    .btn.sel:hover { background: var(--entity-control-card-popup-selected-background, var(--ec-pop-fill, var(--primary-color))); filter: brightness(1.12); }
+    .step:hover:not(.sel) { background: var(--entity-control-card-popup-hover-background, color-mix(in srgb, currentColor 12%, transparent)); }
+    .swatch:hover { filter: brightness(1.12); transform: scale(1.06); }
+  }
+  .btn:active { background: var(--entity-control-card-popup-pressed-background, color-mix(in srgb, currentColor 28%, transparent)); transform: scale(0.94); }
+  .btn.sel:active { background: var(--entity-control-card-popup-selected-background, var(--ec-pop-fill, var(--primary-color))); filter: brightness(0.9); }
+  .step:active:not(.sel) { background: color-mix(in srgb, currentColor 22%, transparent); }
+  .swatch:active { transform: scale(0.92); }
   .gradient { width: 28px; height: 28px; border-radius: 50%; }
   .gradient.hue { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
   .gradient.kelvin { background: linear-gradient(135deg, #ffa94d, #fff3e0, #b9d8ff); }
