@@ -1420,6 +1420,20 @@ def run():
         make("camera.front", layout="popup", height=300)
         page.wait_for_timeout(100)
         check("camera popup: height sets the height of the player box, and the picture fits inside it", abs(box(".cam")[3] - 300) < 1 and js(f"{sr}.querySelector('ha-camera-stream').fitMode") == "contain", [box(".cam")[3], js(f"{sr}.querySelector('ha-camera-stream').fitMode")])
+        make("camera.front", wide=True, layout="popup", max_height=150)
+        page.wait_for_timeout(100)
+        w, h = box(".cam")[2], box(".cam")[3]
+        check("camera popup: max_height caps a 16:9 box (wide screen: stops at the cap)", abs(h - 150) < 1 and w * 9 / 16 > 150, [w, h])
+        js("document.getElementById('host').style.width = '240px'")
+        make("camera.front", layout="popup", max_height=500)
+        page.wait_for_timeout(100)
+        w, h = box(".cam")[2], box(".cam")[3]
+        check("camera popup: max_height on a narrow screen keeps the picture's shape", abs(h - (w * 9 / 16)) < 1.5 and h < 500, [w, h])
+        make("camera.front", layout="popup", aspect_ratio="4/3")
+        page.wait_for_timeout(100)
+        w, h = box(".cam")[2], box(".cam")[3]
+        check("camera popup: aspect_ratio sets the box's shape", abs(h - (w * 3 / 4)) < 1.5, [w, h])
+        js("document.getElementById('host').style.width = ''")
         make("camera.front", layout="popup")
         page.wait_for_timeout(100)
         check("camera popup: without a height the player keeps its own shape", js(f"{sr}.querySelector('ha-camera-stream').fitMode === undefined") is True and js(f"{sr}.querySelector('.cam').classList.contains('fixed')") is False)

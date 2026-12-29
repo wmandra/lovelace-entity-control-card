@@ -412,6 +412,7 @@ const EC_POP_CSS = `
   .stage.camstage { align-self: stretch; padding: 0 12px; }
   .cam { width: 100%; min-height: 120px; display: flex; align-items: center; justify-content: center; border-radius: var(--entity-control-card-popup-camera-radius, 12px); overflow: hidden; background: #000; }
   .cam ha-camera-stream, .cam > * { display: block; width: 100%; }
+  .cam.fixed { min-height: 0; }
   .cam.fixed > * { height: 100%; }
   .cam .note { padding: 24px; color: #fff; font-size: 13px; text-align: center; }
   .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
@@ -497,7 +498,15 @@ const EC_POPUP_METHODS = {
     let bar = "";
     let extra = "";
     const btn = (act, val, icon, cls, title) => `<button class="btn ${cls || "round"}" data-act="${act}" data-val="${ecEsc(val)}" title="${ecEsc(title || "")}"><ha-icon icon="${icon}"></ha-icon></button>`;
-    if (d === "camera") stage = `<div class="cam${cfg.height === undefined || cfg.height === "" ? "" : " fixed"}"${cfg.height === undefined || cfg.height === "" ? "" : ` style="height:${ecEsc(height)}"`}></div>`;
+    if (d === "camera") {
+      /* height: a fixed height. max_height / aspect_ratio: a box with the picture's shape (16/9 unless told) that stops growing at max_height. */
+      const css = (v) => (v === undefined || v === null || v === "" ? "" : /^\d+(\.\d+)?$/.test(String(v)) ? `${v}px` : String(v));
+      const fixedH = cfg.height === undefined || cfg.height === "" ? "" : height;
+      const maxH = css(cfg.max_height);
+      const ratio = cfg.aspect_ratio === undefined || cfg.aspect_ratio === "" ? (maxH ? "16 / 9" : "") : String(cfg.aspect_ratio).replace(/\//g, " / ");
+      const style = fixedH ? `height:${fixedH}` : [ratio ? `aspect-ratio:${ratio}` : "", maxH ? `max-height:${maxH}` : ""].filter(Boolean).join(";");
+      stage = `<div class="cam${fixedH || ratio || maxH ? " fixed" : ""}"${style ? ` style="${ecEsc(style)}"` : ""}></div>`;
+    }
     else if (d === "light") {
       const c = ecLightCaps(stateObj);
       if (mode === "none") stage = "";
@@ -971,6 +980,7 @@ class EntityControlCard extends HTMLElement {
     if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
     if (config.layout !== undefined && !["tile", "popup"].includes(config.layout)) throw new Error("'layout' must be tile or popup");
     if (config.popup_mode !== undefined && typeof config.popup_mode !== "boolean") throw new Error("'popup_mode' must be true or false");
+    for (const k of ["max_height", "aspect_ratio"]) if (config[k] !== undefined && typeof config[k] !== "string" && typeof config[k] !== "number") throw new Error(`'${k}' must be a number or text`);
     for (const k of ["show_colors", "show_effects", "show_area"]) if (config[k] !== undefined && typeof config[k] !== "boolean") throw new Error(`'${k}' must be true or false`);
     if (config.show_header !== undefined && typeof config.show_header !== "boolean") throw new Error("'show_header' must be true or false");
     this._config = { ...config };
