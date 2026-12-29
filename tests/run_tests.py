@@ -1391,6 +1391,16 @@ def run():
         page.wait_for_timeout(4800)
         has = js(f"(() => {{ const c = {sr}.querySelector('.cam > div'); if (!c) return null; const v = c.shadowRoot.getElementById('in').shadowRoot.querySelector('video'); return v ? v.controls : 'novideo'; }})()")
         check("camera popup: an empty player is replaced by the live camera card, and its video gets controls", has is True and js("window.helperCalls.at(-1).camera_view") == "live" and js("window.helperCalls.at(-1).entity") == "camera.front", [has, js("window.helperCalls")])
+        # Built before it is attached to the page (the popup card gives hass first), the player still mounts.
+        js("""() => {
+          const c = document.createElement('entity-control-card');
+          c.setConfig({ type: 'custom:entity-control-card', entity: 'camera.front', layout: 'popup' });
+          c.hass = window.makeHass();
+          window.__det = c;
+        }""")
+        js("() => document.getElementById('host').replaceChildren(window.__det)")
+        page.wait_for_timeout(200)
+        check("camera popup: a card built before it was attached still shows the player", js("!!document.querySelector('entity-control-card').shadowRoot.querySelector('.cam ha-camera-stream')"))
         make("camera.front", layout="popup")
         page.wait_for_timeout(100)
         check("camera popup: without the header there is only the player", pcount(".head") == 0 and pcount("ha-camera-stream") == 1)

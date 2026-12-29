@@ -574,6 +574,12 @@ const EC_POPUP_METHODS = {
     this._popUpdate();
   },
 
+  /* The card may be built before it is attached to the page (the popup card gives it its hass first), so "still in use"
+     means still inside this card's own shadow root, not isConnected. */
+  _popAlive(node) {
+    return this.shadowRoot.contains(node);
+  },
+
   /* Fallback: HA's live camera card, with the browser's own video controls turned on (play, mute, picture in picture,
      full screen) on the video inside it. */
   _popCamFallback(host) {
@@ -582,7 +588,7 @@ const EC_POPUP_METHODS = {
     const h = window.loadCardHelpers ? window.loadCardHelpers() : Promise.reject(new Error("no helpers"));
     h.then((helpers) => helpers.createCardElement({ type: "picture-entity", entity: this._config.entity, camera_view: "live", show_name: false, show_state: false, tap_action: { action: "none" }, hold_action: { action: "none" } }))
       .then((card) => {
-        if (!host.isConnected) return;
+        if (!this._popAlive(host)) return;
         card.hass = this._hass;
         host.textContent = "";
         host.appendChild(card);
@@ -598,7 +604,7 @@ const EC_POPUP_METHODS = {
         }, 500);
       })
       .catch(() => {
-        if (host.isConnected) host.innerHTML = '<div class="note">The camera player is not available here.</div>';
+        if (this._popAlive(host)) host.innerHTML = '<div class="note">The camera player is not available here.</div>';
       });
   },
 
@@ -608,7 +614,7 @@ const EC_POPUP_METHODS = {
     const host = this.shadowRoot.querySelector(".cam");
     if (!host) return;
     const make = () => {
-      if (!host.isConnected || this._popStream) return;
+      if (!this._popAlive(host) || this._popStream) return;
       host.textContent = "";
       const el = document.createElement("ha-camera-stream");
       el.controls = true;
@@ -619,7 +625,7 @@ const EC_POPUP_METHODS = {
       this._popStream = el;
       /* HA's player needs its connection from HA's context. When it still shows nothing, use the live camera card instead. */
       this._popCamTimer = setTimeout(() => {
-        if (this._popStream === el && el.isConnected && !(el.shadowRoot && el.shadowRoot.children.length)) this._popCamFallback(host);
+        if (this._popStream === el && this._popAlive(el) && !(el.shadowRoot && el.shadowRoot.children.length)) this._popCamFallback(host);
       }, EC_CAM_WAIT_MS);
     };
     if (customElements.get("ha-camera-stream")) return make();
@@ -629,7 +635,7 @@ const EC_POPUP_METHODS = {
     }
     Promise.race([customElements.whenDefined("ha-camera-stream"), new Promise((r) => setTimeout(r, 8000))]).then(() => {
       if (customElements.get("ha-camera-stream")) make();
-      else if (host.isConnected) host.innerHTML = '<div class="note">The camera player is not available here.</div>';
+      else if (this._popAlive(host)) host.innerHTML = '<div class="note">The camera player is not available here.</div>';
     });
   },
 
