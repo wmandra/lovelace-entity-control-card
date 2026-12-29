@@ -560,7 +560,16 @@ const EC_POPUP_METHODS = {
     this._popFallbackCard = null;
     clearTimeout(this._popCamTimer);
     clearInterval(this._popVideoTimer);
-    if (d === "camera") this._popMountCamera(stateObj);
+    if (d === "camera") {
+      try {
+        this._popMountCamera(stateObj);
+      } catch (err) {
+        console.warn("entity-control-card: the camera popup failed", err);
+        const host = this.shadowRoot.querySelector(".cam");
+        if (host) host.innerHTML = `<div class="note">The camera player failed: ${ecEsc(err && err.message)}</div>`;
+      }
+      console.info(`entity-control-card ${EC_VERSION}: camera popup for ${cfg.entity}`);
+    }
     this._popBind();
     this._popUpdate();
   },
