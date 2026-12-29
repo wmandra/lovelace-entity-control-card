@@ -544,6 +544,25 @@ const EC_POPUP_METHODS = {
     }
   },
 
+  /* Closes the dialog this card is in: the nearest ancestor (through shadow roots) that can close itself, such as
+     Browser Mod's popup, or an ha-dialog. When there is none, asks Browser Mod to close this browser's popup. */
+  _popClose() {
+    let n = this;
+    while (n) {
+      if (n !== this && typeof n.closeDialog === "function") {
+        n.closeDialog();
+        return;
+      }
+      if (n.localName === "ha-dialog" || n.localName === "ha-wa-dialog") {
+        n.open = false;
+        n.dispatchEvent(new CustomEvent("closed", { bubbles: true, composed: true }));
+        return;
+      }
+      n = n.parentNode || n.host || null;
+    }
+    this._hass.callService("browser_mod", "close_popup", { browser_id: "THIS" });
+  },
+
   _popCall(domain, service, data) {
     this._haptic();
     this._hass.callService(domain, service, { entity_id: this._config.entity, ...(data || {}) });
@@ -554,9 +573,8 @@ const EC_POPUP_METHODS = {
     if (!stateObj) return;
     const d = ecDomain(this._config.entity);
     if (act === "close") {
-      /* Closes the Browser Mod popup this card is in. */
       this._haptic();
-      this._hass.callService("browser_mod", "close_popup", { browser_id: "THIS" });
+      this._popClose();
     } else if (act === "mode") {
       this._popMode = val;
       this._popRender(stateObj);

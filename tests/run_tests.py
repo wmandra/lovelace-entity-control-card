@@ -1309,6 +1309,20 @@ def run():
         js("window.calls.length = 0")
         tap('[data-act="close"]')
         check("popup: the close button closes the Browser Mod popup of this browser", js("window.calls")[-1] == ["browser_mod", "close_popup", {"browser_id": "THIS"}], js("window.calls"))
+        # Inside a dialog: it closes that dialog, and no service is called.
+        js("""() => {
+          const card = document.querySelector('entity-control-card');
+          const pop = document.createElement('div');
+          pop.attachShadow({ mode: 'open' });
+          pop.closeCalls = 0;
+          pop.closeDialog = () => { pop.closeCalls++; };
+          card.parentNode.insertBefore(pop, card);
+          pop.shadowRoot.appendChild(card);
+          window.__pop = pop;
+          window.calls.length = 0;
+        }""")
+        js("""() => { window.__pop.shadowRoot.querySelector('entity-control-card').shadowRoot.querySelector('[data-act=close]').click(); }""")
+        check("popup: inside a popup the close button closes it directly and calls no service", js("window.__pop.closeCalls") == 1 and js("window.calls") == [], [js("window.__pop.closeCalls"), js("window.calls")])
         make("light.rgb", layout="popup", show_header=True, show_icon=False)
         check("popup: show_icon false hides the header icon", pcount(".head .hicon") == 0 and pcount('.head [data-act="close"]') == 1)
         make("light.rgb", layout="popup", show_header=True, icon="mdi:lamp")

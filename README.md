@@ -145,7 +145,7 @@ card:
 - **Light**: a brightness bar, power, and (only when the light supports them) a color wheel, a color temperature bar, color swatches and an effect list.
 - **Fan**: a stepped control when the fan has up to 8 speed steps (`percentage_step`), otherwise a bar. Oscillate, direction and preset buttons show only when the fan supports them.
 - **Cover**: a position bar (`invert_position` works), open, stop and close, 0, 25, 75 and 100 percent buttons, and a tilt bar when the cover has tilt.
-- `show_header: true` draws the header: a close button, the icon (`show_icon: false` hides it, `icon` overrides it), and the area above the name. The close button closes the Browser Mod popup (`browser_mod.close_popup` on this browser). With it, leave the popup card's `title` unset so Browser Mod draws no header of its own.
+- `show_header: true` draws the header: a close button, the icon (`show_icon: false` hides it, `icon` overrides it), and the area above the name. The close button closes the Browser Mod popup (it closes the dialog the card sits in). With it, leave the popup card's `title` unset so Browser Mod draws no header of its own.
 - Without `show_header`, set `title: " "` on the popup card to keep Browser Mod's close button.
 - It uses the theme's text color and `--primary-color`. Optional variables: `--entity-control-card-popup-track-background`, `--entity-control-card-popup-selected-background`, `--entity-control-card-popup-selected-text-color`, `--entity-control-card-popup-background`.
 - A Browser Mod popup lives outside the view, so a per-view theme does not reach it. Set what you need in the popup's `popup_styles`.
