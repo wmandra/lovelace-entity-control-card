@@ -538,9 +538,12 @@ const EC_POPUP_METHODS = {
       if (ecHasPosition(stateObj)) extra = `<div class="row">${EC_POP_COVER_PRESETS.map((p) => `<button class="btn pill" data-act="preset-pos" data-val="${p}">${p}%</button>`).join("")}</div>`;
     }
     const showHeader = cfg.show_header === true;
-    const area = showHeader ? ecName({ entity: cfg.entity, name: [{ type: "area" }] }, this._hass, stateObj) : "";
-    const hasArea = showHeader && area && area !== ((stateObj.attributes && stateObj.attributes.friendly_name) || cfg.entity);
-    const title = showHeader ? (typeof cfg.name === "string" && cfg.name !== "" ? cfg.name : ecName({ entity: cfg.entity, name: [{ type: "entity" }] }, this._hass, stateObj)) : "";
+    const area = showHeader && cfg.show_area !== false ? ecName({ entity: cfg.entity, name: [{ type: "area" }] }, this._hass, stateObj) : "";
+    const hasArea = showHeader && cfg.show_area !== false && area && area !== ((stateObj.attributes && stateObj.attributes.friendly_name) || cfg.entity);
+    /* name works as on the tile: text, or a list of parts (area, floor, device, entity, text). Without it, the entity's own name. */
+    const named = this._val("name");
+    const hasName = (typeof named === "string" && named !== "") || (Array.isArray(named) && named.length) || (named && typeof named === "object" && !Array.isArray(named));
+    const title = showHeader ? ecName({ entity: cfg.entity, name: hasName ? named : [{ type: "entity" }] }, this._hass, stateObj) : "";
     this.shadowRoot.innerHTML = `
       <style>${EC_POP_CSS}</style>
       <ha-card class="pop"${tw ? ` style="--ec-pop-track-width:${ecEsc(tw)}"` : ""}>
@@ -968,7 +971,7 @@ class EntityControlCard extends HTMLElement {
     if (config.secondary !== undefined && typeof config.secondary !== "string") throw new Error("'secondary' must be auto, none or text");
     if (config.layout !== undefined && !["tile", "popup"].includes(config.layout)) throw new Error("'layout' must be tile or popup");
     if (config.popup_mode !== undefined && typeof config.popup_mode !== "boolean") throw new Error("'popup_mode' must be true or false");
-    for (const k of ["show_colors", "show_effects"]) if (config[k] !== undefined && typeof config[k] !== "boolean") throw new Error(`'${k}' must be true or false`);
+    for (const k of ["show_colors", "show_effects", "show_area"]) if (config[k] !== undefined && typeof config[k] !== "boolean") throw new Error(`'${k}' must be true or false`);
     if (config.show_header !== undefined && typeof config.show_header !== "boolean") throw new Error("'show_header' must be true or false");
     this._config = { ...config };
     this._popup = ecPopupMode(this._config);
@@ -1910,6 +1913,7 @@ const EC_LABELS = {
   invert_position: "Flip cover position",
   layout: "Layout",
   show_header: "Show the area and name at the top",
+  show_area: "Show the area in the header",
   show_colors: "Show the color swatches",
   show_effects: "Show the effect list",
   show_controls: "Show controls",
@@ -2036,7 +2040,7 @@ class EntityControlCardEditor extends HTMLElement {
     ];
     if (EC_POP_DOMAINS.includes(d)) features.push({ name: "layout", selector: { select: { mode: "dropdown", options: [{ value: "tile", label: "Tile" }, { value: "popup", label: "Popup (for a Browser Mod popup)" }] } } });
     if (EC_POP_DOMAINS.includes(d) && (data.layout === "popup" || data.popup_mode === true)) {
-      features.push({ name: "show_header", selector: { boolean: {} } });
+      features.push({ name: "show_header", selector: { boolean: {} } }, { name: "show_area", selector: { boolean: {} } });
       if (d === "light") features.push({ name: "show_colors", selector: { boolean: {} } }, { name: "show_effects", selector: { boolean: {} } });
     }
     if (d === "fan") features.push({ name: "icon_animation", selector: { boolean: {} } });

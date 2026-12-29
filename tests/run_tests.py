@@ -1337,6 +1337,22 @@ def run():
         page.mouse.up()
         page.mouse.move(5, 5)
         check("popup: buttons have hover and pressed states", idle != hover and hover != pressed and idle != pressed and tf != "none", [idle, hover, pressed, tf])
+        make("light.rgb", layout="popup", show_header=True, show_area=False)
+        check("popup: show_area false hides the area line and keeps the name", pcount(".head .area") == 0 and ptxt(".head .title") == "Reading Lamp")
+        js("""() => {
+          const orig = window.makeHass;
+          window.__origMakeHass = orig;
+          window.makeHass = () => ({ ...orig(), entities: { 'light.rgb': { device_id: 'd1', name: null } }, devices: { d1: { name: 'Lamp Device', area_id: 'a1' } }, areas: { a1: { name: 'Study' } }, floors: {} });
+        }""")
+        make("light.rgb", layout="popup", show_header=True, name=[{"type": "device"}])
+        check("popup: name with a device part shows the device name, and the area line shows the area", ptxt(".head .title") == "Lamp Device" and ptxt(".head .area") == "Study", [ptxt(".head .title"), ptxt(".head .area")])
+        make("light.rgb", layout="popup", show_header=True, name=[{"type": "device"}], show_area=False)
+        check("popup: show_area false with a device name", ptxt(".head .title") == "Lamp Device" and pcount(".head .area") == 0)
+        js("() => { window.makeHass = window.__origMakeHass; }")
+        make("light.rgb", layout="popup", show_header=True, name=[{"type": "text", "text": "Hello"}, {"type": "text", "text": "World"}])
+        check("popup: a composable name works in the header", ptxt(".head .title") == "Hello World", ptxt(".head .title"))
+        make("light.rgb", layout="popup", show_header=True, name={"type": "text", "text": "Solo"})
+        check("popup: a single name part works in the header", ptxt(".head .title") == "Solo", ptxt(".head .title"))
         make("light.rgb", layout="popup", show_header=True, show_icon=False)
         check("popup: show_icon false hides the header icon", pcount(".head .hicon") == 0 and pcount('.head [data-act="close"]') == 1)
         make("light.rgb", layout="popup", show_header=True, icon="mdi:lamp")
