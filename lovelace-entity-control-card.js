@@ -412,6 +412,7 @@ const EC_POP_CSS = `
   .stage.camstage { align-self: stretch; padding: 0 12px; }
   .cam { width: 100%; min-height: 120px; display: flex; align-items: center; justify-content: center; border-radius: var(--entity-control-card-popup-camera-radius, 12px); overflow: hidden; background: #000; }
   .cam ha-camera-stream, .cam > * { display: block; width: 100%; }
+  .cam.fixed > * { height: 100%; }
   .cam .note { padding: 24px; color: #fff; font-size: 13px; text-align: center; }
   .btn:focus-visible, .step:focus-visible { outline: 2px solid var(--primary-color); }
   .btn, .step, .swatch { transition: background-color 0.15s ease, transform 0.1s ease, filter 0.15s ease; }
@@ -496,7 +497,7 @@ const EC_POPUP_METHODS = {
     let bar = "";
     let extra = "";
     const btn = (act, val, icon, cls, title) => `<button class="btn ${cls || "round"}" data-act="${act}" data-val="${ecEsc(val)}" title="${ecEsc(title || "")}"><ha-icon icon="${icon}"></ha-icon></button>`;
-    if (d === "camera") stage = '<div class="cam"></div>';
+    if (d === "camera") stage = `<div class="cam${cfg.height === undefined || cfg.height === "" ? "" : " fixed"}"${cfg.height === undefined || cfg.height === "" ? "" : ` style="height:${ecEsc(height)}"`}></div>`;
     else if (d === "light") {
       const c = ecLightCaps(stateObj);
       if (mode === "none") stage = "";
@@ -586,7 +587,7 @@ const EC_POPUP_METHODS = {
     this._popStream = null;
     host.innerHTML = '<div class="note">Loading the camera...</div>';
     const h = window.loadCardHelpers ? window.loadCardHelpers() : Promise.reject(new Error("no helpers"));
-    h.then((helpers) => helpers.createCardElement({ type: "picture-entity", entity: this._config.entity, camera_view: "live", show_name: false, show_state: false, tap_action: { action: "none" }, hold_action: { action: "none" } }))
+    h.then((helpers) => helpers.createCardElement({ type: "picture-entity", entity: this._config.entity, camera_view: "live", ...(host.classList.contains("fixed") ? { fit_mode: "contain" } : {}), show_name: false, show_state: false, tap_action: { action: "none" }, hold_action: { action: "none" } }))
       .then((card) => {
         if (!this._popAlive(host)) return;
         card.hass = this._hass;
@@ -619,6 +620,7 @@ const EC_POPUP_METHODS = {
       const el = document.createElement("ha-camera-stream");
       el.controls = true;
       el.muted = true;
+      if (host.classList.contains("fixed")) el.fitMode = "contain";
       el.hass = this._hass;
       el.stateObj = this._mainObj() || stateObj;
       host.appendChild(el);
