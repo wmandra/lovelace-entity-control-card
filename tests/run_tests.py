@@ -499,6 +499,13 @@ def run():
         check("the list is in the top layer", js(f"{sr}.querySelector('.list').matches(':popover-open')"))
         check("the current option is marked", js(f"{sr}.querySelector('.list .sel').dataset.option") == "Movie night")
         check("below the tile when there is room", js(f"{sr}.querySelector('.list').dataset.direction") == "down")
+        js("document.documentElement.style.cssText = '--card-background-color: rgb(28, 28, 28); --entity-control-card-menu-radius: 6px'")
+        lst = f"getComputedStyle({sr}.querySelector('.list'))"
+        check("the list falls back to the card background colour", js(f"{lst}.backgroundColor") == "rgb(28, 28, 28)", js(f"{lst}.backgroundColor"))
+        check("the list radius follows --entity-control-card-menu-radius", js(f"{lst}.borderTopLeftRadius") == "6px", js(f"{lst}.borderTopLeftRadius"))
+        js("document.documentElement.style.cssText = '--entity-control-card-menu-background: rgb(1, 2, 3)'")
+        check("--entity-control-card-menu-background sets the list background", js(f"{lst}.backgroundColor") == "rgb(1, 2, 3)", js(f"{lst}.backgroundColor"))
+        js("document.documentElement.style.cssText = ''")
         tap(".tile")
         check("tap on the tile while open closes the list", count(".list") == 0)
         tap(".tile")
