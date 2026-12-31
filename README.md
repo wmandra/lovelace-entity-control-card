@@ -254,6 +254,7 @@ badges:
 | `icon` | the entity's icon | An icon name such as `mdi:water`, or a template. No icon at all hides the icon. |
 | `color` | the theme text colour | The icon's colour: a CSS colour or a template that gives one. An empty result goes back to the default. |
 | `transparent` | `false` | `true` removes the pill's background. |
+| `haptic` | `true` | A light tick on a phone (the Home Assistant app) when the badge runs a tap action, and when a long press reaches the hold time. Only a badge that has an action ticks. `false` turns it off for this badge; `--entity-control-card-haptic: false` in the theme turns it off for every card and badge (the option wins over the theme). |
 | `tap_action` | `more-info` with an entity, otherwise `none` | Any Home Assistant action, including `navigate` and `fire-dom-event`. |
 | `hold_action` | `none` | Same. A long press runs this and is not also a tap. |
 

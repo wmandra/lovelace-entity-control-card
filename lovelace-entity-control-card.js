@@ -25,6 +25,19 @@ const EC_DEFAULTS = {
   height: "100px",
 };
 
+/* The light tick on the phone: Home Assistant's "haptic" event on the window, which the Companion app turns into a
+   vibration. `haptic: false` on the card or badge turns it off; without that, `--entity-control-card-haptic: false` in the theme does. */
+function ecHaptic(el, config) {
+  const cfg = config || {};
+  let on = true;
+  if (cfg.haptic !== undefined && cfg.haptic !== null) on = !(cfg.haptic === false || cfg.haptic === "false");
+  else {
+    const v = getComputedStyle(el).getPropertyValue("--entity-control-card-haptic").trim().toLowerCase();
+    if (v === "false" || v === "0" || v === "off") on = false;
+  }
+  if (on) window.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true }));
+}
+
 const EC_NO_ENTITY = Object.freeze({ entity_id: "", state: "off", attributes: Object.freeze({}) });
 const EC_OFF = new Set(["off", "closed", "unavailable", "unknown", "idle", "standby"]);
 const EC_DRAG_PX = 8;
@@ -1849,14 +1862,7 @@ class EntityControlCard extends HTMLElement {
      vibration) wherever the card shows a ripple, when a slider is released, and on the strip and list buttons.
      `haptic: false` turns it off for the card; without it, `--entity-control-card-haptic: false` in the theme does. */
   _haptic() {
-    const cfg = this._config || {};
-    let on = true;
-    if (cfg.haptic !== undefined && cfg.haptic !== null) on = !(cfg.haptic === false || cfg.haptic === "false");
-    else {
-      const v = getComputedStyle(this).getPropertyValue("--entity-control-card-haptic").trim().toLowerCase();
-      if (v === "false" || v === "0" || v === "off") on = false;
-    }
-    if (on) window.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true }));
+    ecHaptic(this, this._config);
   }
 
   _ripple() {
@@ -2387,6 +2393,7 @@ if (!customElements.get("entity-control-card-editor")) customElements.define("en
  *   icon: "{{ ... }}"       # an icon name (a template or plain text); else the entity's icon
  *   color: "{{ ... }}"      # the icon's colour (a template or a CSS colour); empty means the theme colour
  *   transparent: false      # true removes the pill's background
+ *   haptic: true            # false turns off the tick on tap and hold (a phone)
  *   tap_action / hold_action
  */
 const EC_BADGE_FIELDS = ["state", "icon", "color"];
@@ -2411,11 +2418,12 @@ class EntityControlBadge extends HTMLElement {
   }
 
   static getConfigForm() {
-    const labels = { entity: "Entity", state: "State text", icon: "Icon", color: "Icon colour", transparent: "No background", tap_action: "Tap action", hold_action: "Hold action" };
+    const labels = { entity: "Entity", state: "State text", icon: "Icon", color: "Icon colour", transparent: "No background", tap_action: "Tap action", hold_action: "Hold action", haptic: "Haptic feedback" };
     const helpers = {
       state: "Plain text or a template. Empty shows the entity's own state.",
       icon: "An icon name such as mdi:water, or a template. Empty uses the entity's icon.",
       color: "A CSS colour, or a template that gives one. Empty uses the theme colour.",
+      haptic: "A light tick on a phone (Home Assistant app) when you tap, and when a long press reaches the hold time. Off for this badge only.",
     };
     return {
       schema: [
@@ -2433,6 +2441,7 @@ class EntityControlBadge extends HTMLElement {
           schema: [
             { name: "tap_action", selector: { ui_action: {} } },
             { name: "hold_action", selector: { ui_action: {} } },
+            { name: "haptic", selector: { boolean: {} } },
           ],
         },
       ],
@@ -2450,6 +2459,7 @@ class EntityControlBadge extends HTMLElement {
       if (config[k] !== undefined && config[k] !== null && typeof config[k] !== "string") throw new Error(`entity-control-badge: '${k}' must be text or a template.`);
     }
     if (config.transparent !== undefined && typeof config.transparent !== "boolean") throw new Error("entity-control-badge: 'transparent' must be true or false.");
+    if (config.haptic !== undefined && config.haptic !== null && typeof config.haptic !== "boolean") throw new Error("entity-control-badge: 'haptic' must be true or false.");
     for (const k of ["tap_action", "hold_action"]) {
       if (config[k] !== undefined && (!config[k] || typeof config[k] !== "object" || Array.isArray(config[k]))) throw new Error(`entity-control-badge: '${k}' must be an action.`);
     }
@@ -2630,6 +2640,7 @@ class EntityControlBadge extends HTMLElement {
       if (!this._hasAction("hold")) return;
       this._holdTimer = setTimeout(() => {
         this._held = true;
+        ecHaptic(this, this._config);
       }, EC_BADGE_HOLD_MS);
     });
     el.addEventListener("pointermove", (e) => {
@@ -2654,6 +2665,7 @@ class EntityControlBadge extends HTMLElement {
         this._held = false;
         return;
       }
+      if (this._hasAction("tap")) ecHaptic(this, this._config);
       this._action("tap");
     });
     el.addEventListener("keydown", (e) => {

@@ -895,8 +895,8 @@ def run():
         check("badge: the stub (and so the picker preview) is a sensor, one with a unit first", stubs == [{"type": "custom:entity-control-badge", "entity": "sensor.temp"}, {"type": "custom:entity-control-badge", "entity": "sensor.plain"}, {"type": "custom:entity-control-badge", "entity": "light.a"}, {"type": "custom:entity-control-badge", "entity": ""}, {"type": "custom:entity-control-badge", "entity": ""}], stubs)
         check("card: registered with a preview, and the stub is a light", js("() => [window.customCards.some(c => c.type === 'entity-control-card' && c.preview === true), customElements.get('entity-control-card').getStubConfig({states: {'switch.a': {}, 'light.b': {}}}), customElements.get('entity-control-card').getStubConfig({states: {}})]") == [True, {"entity": "light.b"}, {"entity": "light.example"}])
         form = js("() => { const f = customElements.get('entity-control-badge').getConfigForm(); const names = (s) => s.flatMap(x => x.schema ? names(x.schema) : [x.name]); return [f.schema.filter(x => !x.type).map(x => x.name), f.schema.filter(x => x.type === 'expandable').map(x => [x.name, x.title, x.flatten === true, names(x.schema)]), f.computeLabel({name: 'color'}), f.computeHelper({name: 'color'}) !== undefined]; }")
-        check("badge: its editor form has Content fields and flattened Appearance and Interactions groups", form == [["entity", "state", "icon", "color"], [["appearance", "Appearance", True, ["transparent"]], ["interactions", "Interactions", True, ["tap_action", "hold_action"]]], "Icon colour", True], form)
-        for bad in [{"entity": "bad"}, {"entity": 5}, {"state": 3}, {"icon": {}}, {"color": True}, {"transparent": "yes"}, {"tap_action": "more-info"}, {"hold_action": []}]:
+        check("badge: its editor form has Content fields and flattened Appearance and Interactions groups", form == [["entity", "state", "icon", "color"], [["appearance", "Appearance", True, ["transparent"]], ["interactions", "Interactions", True, ["tap_action", "hold_action", "haptic"]]], "Icon colour", True], form)
+        for bad in [{"entity": "bad"}, {"entity": 5}, {"state": 3}, {"icon": {}}, {"color": True}, {"transparent": "yes"}, {"haptic": "yes"}, {"tap_action": "more-info"}, {"hold_action": []}]:
             ok = js("(c) => { try { document.createElement('entity-control-badge').setConfig({type: 'custom:entity-control-badge', ...c}); return false; } catch (e) { return true; } }", bad)
             check(f"badge: a bad config is rejected {bad}", ok)
 
@@ -1079,6 +1079,49 @@ def run():
         clear()
         tap(".tile")
         check("haptic: a tile with no action gives no tick", hap() == [], hap())
+
+        # badge haptics: a tick on tap (only with an action) and when the hold time is reached.
+        bbox = lambda: js("""(() => { const r = document.querySelector('entity-control-badge').shadowRoot.querySelector('.b').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()""")
+        def btap():
+            bb = bbox()
+            page.mouse.click(bb[0] + bb[2] / 2, bb[1] + bb[3] / 2)
+            page.wait_for_timeout(100)
+        def bhold(ms=900):
+            bb = bbox()
+            page.mouse.move(bb[0] + bb[2] / 2, bb[1] + bb[3] / 2)
+            page.mouse.down()
+            page.wait_for_timeout(ms)
+            page.mouse.up()
+            page.wait_for_timeout(100)
+        mkb({"state": "x", "entity": "switch.one"})
+        clear()
+        btap()
+        check("badge haptic: a tap gives one tick", hap() == ["selection"], hap())
+        mkb({"state": "x", "entity": "switch.one", "hold_action": {"action": "more-info"}})
+        clear()
+        bhold()
+        check("badge haptic: a long press gives one tick, at the hold time, and no second tick on release", hap() == ["selection"], hap())
+        clear()
+        bhold(200)
+        check("badge haptic: a press shorter than the hold time gives the tap tick only", hap() == ["selection"], hap())
+        mkb({"state": "x", "entity": "switch.one", "haptic": False})
+        clear()
+        btap()
+        check("badge haptic: false gives no tick", hap() == [], hap())
+        mkb({"state": "x"})
+        clear()
+        btap()
+        check("badge haptic: a badge with no action gives no tick", hap() == [], hap())
+        mkb({"state": "x", "entity": "switch.one"})
+        js("() => { document.body.style.setProperty('--entity-control-card-haptic', 'false'); }")
+        clear()
+        btap()
+        check("badge haptic: the theme variable false turns it off", hap() == [], hap())
+        mkb({"state": "x", "entity": "switch.one", "haptic": True})
+        clear()
+        btap()
+        check("badge haptic: true on the badge wins over the theme variable", hap() == ["selection"], hap())
+        js("() => { document.body.style.removeProperty('--entity-control-card-haptic'); }")
 
         # Material 3 baseline: timing, hover layer, secondary text, reduced motion
         for v in ("--entity-control-card-transition", "--entity-control-card-fill-transition", "--entity-control-card-color-transition"):
