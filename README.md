@@ -126,7 +126,7 @@ toggle_target: power    # tap switches power instead of play and pause
 
 By default the tile looks like any other card: it uses the theme's `ha-card` variables (`--ha-card-background`, `--ha-card-backdrop-filter`, `--ha-card-border-radius`, `--ha-card-border-width`, `--ha-card-border-color`, `--ha-card-box-shadow`). Set any of the card's own variables to give tiles a different look from the other cards, for example a lighter glass in a theme.
 
-CSS variables (card-mod or a theme): `--entity-control-card-background`, `--entity-control-card-backdrop-filter`, `--entity-control-card-border` (a whole border, for example `1px solid rgba(255,255,255,0.5)`), `--entity-control-card-box-shadow`, `--entity-control-card-radius`, `--entity-control-card-text-color`, `--entity-control-card-fill-opacity`, `--entity-control-card-fill-transition` (the fill, default 500ms), `--entity-control-card-color-transition` (the card background and the icon color, default 200ms), `--entity-control-card-transition` (the old single animation time; used for both when the two above are not set), `--entity-control-card-tap-delay` (wait before a tile that is on fills after a tap, default 0), `--entity-control-card-hover-color` and `--entity-control-card-hover-opacity` (the tint under a mouse pointer, default the text color at 0.08; it never shows on a touch screen), `--entity-control-card-secondary-text-color` (the state line; default is the text color at 75%), `--entity-control-card-font-family`, `--entity-control-card-name-size`, `--entity-control-card-state-size`. Also `--entity-control-card-temperature-size` (thermostat), `--entity-control-card-climate-name-size`, `--entity-control-card-strip-active` (highlighted strip button) the option list (select and scene tiles) uses `--entity-control-card-menu-background` (default `--card-background-color`), `-menu-backdrop-filter` (`--ha-card-backdrop-filter`), `-menu-border` (`1px solid var(--ha-color-border-neutral-quiet)`), `-menu-radius` (`--ha-border-radius-md`), `-menu-box-shadow` (`--ha-box-shadow-m`), `-menu-text-color` (`--ha-color-on-neutral-normal`), `-menu-item-hover-background` (`--ha-color-fill-neutral-quiet-hover`), `-menu-item-selected-background` (`--ha-color-fill-primary-quiet-resting`) and `-menu-item-selected-text-color` (`--primary-color`); the old `--entity-control-card-list-background` is gone, and `--entity-control-card-haptic` (`false` turns the haptic tick off, see `haptic`).
+Every variable is listed, with its default and what it does, in [THEME_VARIABLES.md](THEME_VARIABLES.md). Set them in a theme or with card-mod.
 
 ## Popup layout
 
@@ -149,7 +149,7 @@ card:
 - **Cover**: a position bar (`invert_position` works), open, stop and close, 0, 25, 75 and 100 percent buttons, and a tilt bar when the cover has tilt.
 - `show_header: true` draws the header: a close button, the icon (`show_icon: false` hides it, `icon` overrides it), and the area above the name (`show_area: false` hides the area). `name` works as on the tile: text, or a list of parts such as `- type: device`; without it the header shows the entity's own name. The close button closes the Browser Mod popup (it closes the dialog the card sits in). With it, leave the popup card's `title` unset so Browser Mod draws no header of its own.
 - Without `show_header`, set `title: " "` on the popup card to keep Browser Mod's close button.
-- It uses the theme's text color and `--primary-color`. Optional variables: `--entity-control-card-popup-hover-background`, `--entity-control-card-popup-pressed-background`, `--entity-control-card-popup-track-background`, `--entity-control-card-popup-selected-background`, `--entity-control-card-popup-selected-text-color`, `--entity-control-card-popup-background`.
+- It uses the theme's text color and `--primary-color`. The popup has its own optional variables (`--entity-control-card-popup-*`), listed in [THEME_VARIABLES.md](THEME_VARIABLES.md#popup-layout-layout-popup).
 - A Browser Mod popup lives outside the view, so a per-view theme does not reach it. Set what you need in the popup's `popup_styles`.
 
 ## Not built
@@ -158,11 +158,8 @@ Popups for thermostats and media players, double tap, thermostat fan mode and pr
 
 ## Development
 
-`python tests/run_tests.py` runs the browser tests (Playwright, Chromium) against `tests/harness.html`, which stubs the Home Assistant pieces. Set `CHROME_PATH` to use an installed Chrome. Not tested: real Home Assistant, Safari, touch input.
+`python tests/run_tests.py` runs the browser tests (Playwright, Chromium) against `tests/harness.html`, which stubs the Home Assistant pieces. Set `CHROME_PATH` to use an installed Chrome. The tests use a stand-in for Home Assistant; the card also runs in the author's own dashboard on a wall tablet, in Safari on a Mac and in the iPhone Companion app.
 
-## License
-
-MIT
 
 ## Actions only: `control_type: none`
 
@@ -258,4 +255,8 @@ badges:
 | `tap_action` | `more-info` with an entity, otherwise `none` | Any Home Assistant action, including `navigate` and `fire-dom-event`. |
 | `hold_action` | `none` | Same. A long press runs this and is not also a tap. |
 
-It is a normal pill that follows the theme: `--ha-badge-size` (default 36px) and `--ha-badge-border-radius` size it, and the background, border, shadow and blur come from `--entity-control-badge-background`, `--entity-control-badge-border` (a full `border` value such as `1px solid #333`), `--entity-control-badge-box-shadow` and `--entity-control-badge-backdrop-filter`, each falling back to the matching `--ha-card-*` variable, so badges follow the cards unless the theme sets them. `visibility` rules work as for any badge. The badge appears in Home Assistant's badge picker, and its editor is the standard form with Appearance and Interactions groups (templates go in the text fields).
+It is a normal pill that follows the theme: `--ha-badge-size` (default 36px) and `--ha-badge-border-radius` size it, and the background, border, shadow and blur come from the badge variables in [THEME_VARIABLES.md](THEME_VARIABLES.md#badge-customentity-control-badge), each falling back to the matching `--ha-card-*` variable, so badges follow the cards unless the theme sets them. `visibility` rules work as for any badge. The badge appears in Home Assistant's badge picker, and its editor is the standard form with Appearance and Interactions groups (templates go in the text fields).
+
+## License
+
+MIT
