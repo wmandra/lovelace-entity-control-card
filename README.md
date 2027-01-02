@@ -51,6 +51,7 @@ hold_action:
 | `secondary` | `auto` | The second line: `auto` (the state, or for a thermostat the action and setpoint), `none`, or any text. `show_state: false` still works and means `none`. |
 | `control_type` | `auto` | `auto`, `toggle`, `slider` or `none`. A slider needs support: dimming for a light, position for a cover, speed (`SET_SPEED`) for a fan. Without it the card quietly becomes a toggle. `none` makes the tile only run its actions (see below). |
 | `show_icon`, `show_state` | `true` | |
+| `show_temperature_when_off` | `true` | Thermostats only. `false` hides the big temperature while the thermostat is off. The name and the state line stay. |
 | `haptic` | `true` | A light tick on a phone (the Home Assistant app) wherever the tile shows its ripple (tap, and the long press when it reaches the hold time), when a slider is released, and when a strip, list or cover button is pressed. The card sends Home Assistant's `haptic` event (type `selection`) on the window. Nothing happens where the device has no haptics, such as a desktop browser, or where the app's haptic setting is off. `false` turns it off for one card; to turn it off for every card, set `--entity-control-card-haptic: false` in the theme (the option on a card wins over the theme). Dragging a slider gives no ticks, only the release. |
 | `invert_position` | `false` | Covers only. `true` flips the slider: the fill shows how closed the cover is (full means closed), dragging right closes it, and the percentage on the second line flips with it. Positions sent to Home Assistant are unchanged. |
 | `disable_state_style` | `false` | When `true` the tile always looks inactive: no fill, plain icon color and no spinning, whatever the state. The second line still shows the real state. |
@@ -84,7 +85,7 @@ controls:
 
 - `setpoint`: + and - buttons. Taps add up and one `climate.set_temperature` is sent when they stop. The value stops at the thermostat's `min_temp` and `max_temp`. A heat/cool range moves as a whole. The buttons do nothing while the thermostat is off.
 - `modes`: one icon button per HVAC mode, the current mode highlighted. Without `modes:` every mode the thermostat supports is shown; with it, only the ones listed that the thermostat supports, in that order. More than three buttons are laid out in two columns. Quote `"off"` in YAML.
-- `switches`: icon buttons for other entities, for example the shower heads. Each entry is an entity id or `{entity, icon, name}`; tapping toggles it and an on entity is highlighted.
+- `switches`: icon buttons for other entities, for example the shower heads. Each entry is an entity id or `{entity, icon, name}`; tapping toggles it and an on entity is highlighted. The icon takes the entity's state color from the theme (`state-{domain}-{state}-color`, then `state-{domain}-active-color` or `-inactive-color`, then `state-active-color` or `-inactive-color`); a light that is on uses its own color.
 
 ```yaml
 controls:

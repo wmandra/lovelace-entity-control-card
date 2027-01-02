@@ -19,6 +19,7 @@ const EC_DEFAULTS = {
   control_type: "auto",
   show_icon: true,
   show_state: true,
+  show_temperature_when_off: true,
   icon_animation: true,
   show_controls: true,
   haptic: true,
@@ -1306,7 +1307,12 @@ class EntityControlCard extends HTMLElement {
     const on = isOn && cfg.disable_state_style !== true;
     const unavailable = disp.state === "unavailable";
     this._card.classList.toggle("on", on && m.kind !== "slider");
-    if (m.domain === "climate" && m.kind === "climate") this._bigEl.textContent = unavailable ? "–" : ecDeg2(stateObj.attributes && stateObj.attributes.current_temperature);
+    if (m.domain === "climate" && m.kind === "climate") {
+      // show_temperature_when_off: false hides the big temperature while the thermostat is off.
+      const hide = cfg.show_temperature_when_off === false && stateObj.state === "off";
+      this._bigEl.hidden = hide;
+      this._bigEl.textContent = hide ? "" : unavailable ? "–" : ecDeg2(stateObj.attributes && stateObj.attributes.current_temperature);
+    }
     this._card.classList.toggle("unavailable", unavailable);
 
     const value = this._preview !== null ? this._preview : this._level(stateObj);
@@ -1509,6 +1515,17 @@ class EntityControlCard extends HTMLElement {
         if (it.iconEl && it.iconEl.tagName === "HA-STATE-ICON" && target) {
           it.iconEl.hass = this._hass;
           it.iconEl.stateObj = target;
+        }
+        // The icon takes the entity's state color: its own color while on (a light's rgb), then the theme's
+        // state color lookup, and the inactive one while off.
+        if (it.iconEl) {
+          const dom = it.entity.split(".")[0];
+          const dead = !target || target.state === "unavailable";
+          it.iconEl.style.color = !target
+            ? ""
+            : active && !dead
+              ? ecEntityColor(target) || ecStateColor(dom, target, true, "var(--primary-color)")
+              : ecStateColor(dom, target, false, "currentColor");
         }
       }
       it.el.classList.toggle("disabled", disabled);
@@ -1925,6 +1942,7 @@ const EC_LABELS = {
   control_type: "Control type",
   show_icon: "Show icon",
   show_state: "Show state",
+  show_temperature_when_off: "Show the temperature when off",
   icon_animation: "Spin the icon while on",
   disable_state_style: "Always look inactive",
   invert_position: "Flip cover position",
@@ -2041,6 +2059,7 @@ class EntityControlCardEditor extends HTMLElement {
     const features = [
       { name: "show_icon", selector: { boolean: {} } },
       { name: "show_state", selector: { boolean: {} } },
+      ...(d === "climate" ? [{ name: "show_temperature_when_off", selector: { boolean: {} } }] : []),
       { name: "disable_state_style", selector: { boolean: {} } },
       {
         type: "expandable",
