@@ -51,6 +51,7 @@ Set these in a theme (under the theme's name in `themes.yaml`) or with card-mod.
 | `--entity-control-card-menu-background` | `--card-background-color` | Background of the list. |
 | `--entity-control-card-menu-backdrop-filter` | `--ha-card-backdrop-filter` | Backdrop blur of the list. |
 | `--entity-control-card-menu-border` | `1px solid var(--ha-color-border-neutral-quiet)` | Whole border of the list. |
+| `--entity-control-card-menu-visible-rows` | `5` | How many rows a menu shows before it scrolls. Accepts fractions (`4.5` shows a half row as a hint to scroll). A menu with fewer options is shorter, and a menu with little room on screen is shorter still. |
 | `--entity-control-card-menu-radius` | `--ha-border-radius-md` | Corner radius of the list. |
 | `--entity-control-card-menu-box-shadow` | `--ha-box-shadow-m` | Shadow of the list. |
 | `--entity-control-card-menu-text-color` | `--ha-color-on-neutral-normal` | Text color of the list. |

@@ -499,6 +499,11 @@ def run():
         check("the list is in the top layer", js(f"{sr}.querySelector('.list').matches(':popover-open')"))
         check("the current option is marked", js(f"{sr}.querySelector('.list .sel').dataset.option") == "Movie night")
         check("below the tile when there is room", js(f"{sr}.querySelector('.list').dataset.direction") == "down")
+        check("the list shows at most 5 rows by default", js(f"getComputedStyle({sr}.querySelector('.list')).maxHeight") == "210px", js(f"getComputedStyle({sr}.querySelector('.list')).maxHeight"))
+        js("document.documentElement.style.cssText = '--entity-control-card-menu-visible-rows: 2.5'")
+        check("--entity-control-card-menu-visible-rows sets the height in rows", js(f"getComputedStyle({sr}.querySelector('.list')).maxHeight") == "110px", js(f"getComputedStyle({sr}.querySelector('.list')).maxHeight"))
+        check("a list longer than the rows scrolls", js(f"{sr}.querySelector('.list').scrollHeight > {sr}.querySelector('.list').clientHeight"))
+        js("document.documentElement.style.cssText = ''")
         js("document.documentElement.style.cssText = '--card-background-color: rgb(28, 28, 28); --entity-control-card-menu-radius: 6px'")
         lst = f"getComputedStyle({sr}.querySelector('.list'))"
         check("the list falls back to the card background colour", js(f"{lst}.backgroundColor") == "rgb(28, 28, 28)", js(f"{lst}.backgroundColor"))

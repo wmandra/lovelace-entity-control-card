@@ -1196,8 +1196,8 @@ class EntityControlCard extends HTMLElement {
         .strip button.disabled { opacity: 0.35; pointer-events: none; }
         [hidden] { display: none !important; }
         .strip[hidden] { display: none; }
-        .list { position: fixed; inset: auto; margin: 0; padding: var(--ha-space-1); box-sizing: border-box; overflow-y: auto; border: var(--entity-control-card-menu-border, 1px solid var(--ha-color-border-neutral-quiet)); border-radius: var(--entity-control-card-menu-radius, var(--ha-border-radius-md)); background: var(--entity-control-card-menu-background, var(--card-background-color)); -webkit-backdrop-filter: var(--entity-control-card-menu-backdrop-filter, var(--ha-card-backdrop-filter)); backdrop-filter: var(--entity-control-card-menu-backdrop-filter, var(--ha-card-backdrop-filter)); color: var(--entity-control-card-menu-text-color, var(--ha-color-on-neutral-normal)); box-shadow: var(--entity-control-card-menu-box-shadow, var(--ha-box-shadow-m)); font-family: inherit; }
-        .list button { appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ha-space-2); width: 100%; min-height: var(--ha-space-10); box-sizing: border-box; padding: 0 var(--ha-space-3); border: 0; border-radius: var(--ha-border-radius-md); background: none; color: inherit; font: inherit; font-size: var(--ha-dropdown-font-size, var(--ha-font-size-m)); text-align: left; cursor: pointer; }
+        .list { position: fixed; inset: auto; margin: 0; padding: var(--ha-space-1); box-sizing: border-box; overflow-y: auto; max-height: calc(var(--entity-control-card-menu-visible-rows, 5) * var(--ha-space-10, 40px) + 2 * var(--ha-space-1, 4px) + 2px); border: var(--entity-control-card-menu-border, 1px solid var(--ha-color-border-neutral-quiet)); border-radius: var(--entity-control-card-menu-radius, var(--ha-border-radius-md)); background: var(--entity-control-card-menu-background, var(--card-background-color)); -webkit-backdrop-filter: var(--entity-control-card-menu-backdrop-filter, var(--ha-card-backdrop-filter)); backdrop-filter: var(--entity-control-card-menu-backdrop-filter, var(--ha-card-backdrop-filter)); color: var(--entity-control-card-menu-text-color, var(--ha-color-on-neutral-normal)); box-shadow: var(--entity-control-card-menu-box-shadow, var(--ha-box-shadow-m)); font-family: inherit; }
+        .list button { appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ha-space-2); width: 100%; min-height: var(--ha-space-10, 40px); box-sizing: border-box; padding: 0 var(--ha-space-3); border: 0; border-radius: var(--ha-border-radius-md); background: none; color: inherit; font: inherit; font-size: var(--ha-dropdown-font-size, var(--ha-font-size-m)); text-align: left; cursor: pointer; }
         .list button:hover, .list button:focus-visible { background: var(--entity-control-card-menu-item-hover-background, var(--ha-color-fill-neutral-quiet-hover)); outline: none; }
         .list button.sel { background: var(--entity-control-card-menu-item-selected-background, var(--ha-color-fill-primary-quiet-resting)); color: var(--entity-control-card-menu-item-selected-text-color, var(--primary-color)); }
         .list ha-icon { --mdc-icon-size: 18px; }
@@ -1656,14 +1656,15 @@ class EntityControlCard extends HTMLElement {
     const vw = window.innerWidth;
     const margin = 8;
     const gap = 6;
-    const want = Math.min(count * 40 + 12, 360);
+    const cap = parseFloat(getComputedStyle(pop).maxHeight);
+    const want = isFinite(cap) ? Math.min(count * 40 + 12, cap) : count * 40 + 12;
     const below = vh - r.bottom - gap - margin;
     const above = r.top - gap - margin;
     const down = below >= want || below >= above;
     const room = Math.max(96, down ? below : above);
     const width = Math.min(Math.max(r.width, 180), vw - 2 * margin);
     pop.style.width = `${width}px`;
-    pop.style.maxHeight = `${Math.min(want, room)}px`;
+    pop.style.maxHeight = room < want ? `${Math.floor(room)}px` : "";
     pop.style.left = `${Math.max(margin, Math.min(r.left, vw - width - margin))}px`;
     if (down) {
       pop.style.top = `${r.bottom + gap}px`;
