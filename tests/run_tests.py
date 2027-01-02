@@ -1307,6 +1307,16 @@ def run():
         js("window.calls.length = 0")
         drag(".track", 0.5, 0.25)
         check("popup: dragging the brightness bar sets the brightness", clast() and clast()[1] == "turn_on" and clast()[2].get("brightness_pct") in (74, 75, 76) and clast()[2]["entity_id"] == "light.rgb", clast())
+        heard = js(f"""(() => {{
+          const t = {sr}.querySelector('.track'); const seen = [];
+          const names = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+          const fns = names.map((n) => {{ const f = () => seen.push(n); document.addEventListener(n, f); return [n, f]; }});
+          for (const n of names) t.dispatchEvent(n.startsWith('touch') ? new TouchEvent(n, {{bubbles: true, composed: true}}) : new PointerEvent(n, {{bubbles: true, composed: true, pointerId: 99, clientX: 5, clientY: 5}}));
+          fns.forEach(([n, f]) => document.removeEventListener(n, f));
+          window.calls.length = 0;
+          return seen;
+        }})()""")
+        check("popup: touches and pointer moves on the bar do not reach the dialog around the card", heard == [], heard)
         tap('[data-act="power"]')
         check("popup: power toggles the light", clast()[:2] == ["light", "toggle"], clast())
         tap('.swatch')

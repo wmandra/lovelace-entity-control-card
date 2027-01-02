@@ -684,6 +684,11 @@ const EC_POPUP_METHODS = {
       track.addEventListener("pointermove", (e) => this._popMove(e));
       track.addEventListener("pointerup", (e) => this._popUp(e));
       track.addEventListener("pointercancel", (e) => this._popUp(e, true));
+      /* A drag on the bar belongs to the bar. A dialog around the card (Home Assistant's adaptive dialog turns into a
+         bottom sheet on a phone and moves with the finger) must not see it, or the sheet moves along with the slider. */
+      for (const t of ["touchstart", "touchmove", "touchend", "touchcancel", "pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+        track.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+      }
     }
   },
 
